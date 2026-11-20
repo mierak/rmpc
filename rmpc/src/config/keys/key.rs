@@ -5,7 +5,7 @@ use serde_with::{DeserializeFromStr, SerializeDisplay};
 use winnow::{
     Parser,
     Result,
-    combinator::{alt, dispatch, empty, fail, opt, permutation, repeat, seq, trace},
+    combinator::{alt, dispatch, empty, fail, opt, repeat, seq, trace, unordered_seq},
     token::{any, literal},
 };
 
@@ -279,7 +279,7 @@ fn parse_key(input: &mut &str) -> winnow::error::Result<Key> {
 }
 
 fn parse_modifier(input: &mut &str) -> winnow::error::Result<KeyModifiers> {
-    let mods = permutation((
+    let mods = unordered_seq!((
         opt(literal("C-").value(KeyModifiers::CONTROL)),
         opt(literal("A-").value(KeyModifiers::ALT)),
         opt(literal("S-").value(KeyModifiers::SHIFT)),
@@ -309,27 +309,37 @@ fn parse_char_key(input: &mut &str) -> Result<(KeyModifiers, KeyCode)> {
 }
 
 fn parse_special_key(input: &mut &str) -> winnow::error::Result<(KeyModifiers, KeyCode)> {
-    let mut parser = alt((
-        alt((
-            "BS",
-            "Backspace",
-            "CR",
-            "Enter",
-            "Left",
-            "Right",
-            "Up",
-            "Down",
-            "Home",
-            "End",
-            "PageUp",
-            "PageDown",
-            "Tab",
-        )),
-        alt((
-            "Del", "Insert", "Esc", "Space", "F10", "F11", "F12", "F1", "F2", "F3", "F4", "F5",
-            "F6", "F7", "F8", "F9",
-        )),
-    ));
+    let mut parser = alt([
+        "BS",
+        "Backspace",
+        "CR",
+        "Enter",
+        "Left",
+        "Right",
+        "Up",
+        "Down",
+        "Home",
+        "End",
+        "PageUp",
+        "PageDown",
+        "Tab",
+        "Del",
+        "Insert",
+        "Esc",
+        "Space",
+        "F10",
+        "F11",
+        "F12",
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6",
+        "F7",
+        "F8",
+        "F9",
+    ]);
 
     let mut parser = dispatch! {parser;
         "BS" => empty.value(KeyCode::Backspace),

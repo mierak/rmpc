@@ -76,7 +76,7 @@ unicode-width = "=0.2.0"
 url = "2.5.8"
 walkdir = "2.5.0"
 which = "8.0.0"
-winnow = "^0.7.14"
+winnow = "1.0.4"
 zbus = { version = "6.2.0", default-features = false, features = ["tokio", "proxy", "service", "tracing"] }
 
 [workspace.lints.clippy]
