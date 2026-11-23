@@ -106,6 +106,7 @@
             "G":          Bottom,
             "<Space>":    Select,
             "<C-Space>":  InvertSelection,
+            "F":          Visual,
             "/":          EnterSearch,
             "n":          NextResult,
             "N":          PreviousResult,
