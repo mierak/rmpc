@@ -25,6 +25,8 @@ use crate::{
     },
 };
 
+const ENQUEUE_CHUNK_SIZE: usize = 1000;
+
 pub trait MpdClientExt {
     fn resolve_and_enqueue(
         ctx: &Ctx,
@@ -160,8 +162,9 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
         let mut i = 0;
         let mut errors = 0;
         while i < items_len {
+            let chunk_end = (i + ENQUEUE_CHUNK_SIZE).min(items_len);
             self.send_start_cmd_list()?;
-            for item in &items[i..] {
+            for item in &items[i..chunk_end] {
                 match item {
                     Enqueue::File { path } | Enqueue::Directory { path } => {
                         self.send_add(path, position)
@@ -180,7 +183,7 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
             }
             self.send_execute_cmd_list()?;
             match self.read_ok() {
-                Ok(()) => i = items_len,
+                Ok(()) => i = chunk_end,
                 Err(MpdError::Mpd(err)) => {
                     i += 1 + err.command_list_index;
                     errors += 1;
