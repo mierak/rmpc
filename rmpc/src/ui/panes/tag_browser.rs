@@ -434,7 +434,26 @@ impl BrowserPane<DirOrSong> for TagBrowserPane {
         item: DirOrSong,
     ) -> impl FnOnce(&mut Client<'_>) -> Result<Vec<Song>> + Clone + 'static {
         let prebuilt_songs: Vec<Song> = self.songs_for_item(&item).cloned().collect();
-        move |_client| Ok(prebuilt_songs)
+        let at_root = self.stack.path().as_slice().is_empty();
+        let root_filter =
+            if at_root && prebuilt_songs.is_empty() && matches!(item, DirOrSong::Dir { .. }) {
+                self.root_item_filter(&item)
+                    .inspect_err(|err| log::warn!(err:?; "Cannot build filter for root item"))
+                    .ok()
+            } else {
+                None
+            };
+
+        move |client| {
+            let Some(filter) = root_filter else {
+                return Ok(prebuilt_songs);
+            };
+            let filter = filter
+                .into_iter()
+                .map(|(tag, kind, value)| Filter::new_with_kind(tag, value, kind))
+                .collect_vec();
+            Ok(client.find(&filter)?)
+        }
     }
 
     fn enqueue<'a>(
