@@ -199,6 +199,9 @@ impl Pane for LogsPane {
 
                     ctx.render()?;
                 }
+                CommonAction::JumpToCurrent { .. } => {
+                    event.abandon();
+                }
                 _ => {}
             }
         }

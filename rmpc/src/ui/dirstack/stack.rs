@@ -158,6 +158,40 @@ where
             true
         }
     }
+
+    /// Moves the cursor to `path`, whose last segment is the item to select.
+    /// Every level on the way must already be loaded.
+    pub fn select_path(&mut self, path: &Path, scrolloff: usize) -> bool {
+        let Some(indices) = self.indices_of(path) else {
+            return false;
+        };
+
+        let viewport_len = self.current().state.viewport_len();
+        while self.leave() {}
+        for (depth, idx) in indices.into_iter().enumerate() {
+            if depth > 0 {
+                self.enter();
+            }
+            let current = self.current_mut();
+            current.state.set_content_len(Some(current.items.len()));
+            current.state.set_viewport_len(viewport_len);
+            current.select_idx(idx, scrolloff);
+        }
+        true
+    }
+
+    fn indices_of(&self, path: &Path) -> Option<Vec<usize>> {
+        let (item, dirs) = path.as_slice().split_last()?;
+        let mut level = Path::new();
+        let mut indices = Vec::with_capacity(path.len());
+        for dir in dirs {
+            let items = &self.get(&level)?.items;
+            indices.push(items.iter().position(|it| !it.is_file() && it.as_path() == dir)?);
+            level.push(dir);
+        }
+        indices.push(self.get(&level)?.items.iter().position(|it| it.as_path() == item)?);
+        Some(indices)
+    }
 }
 
 #[cfg(test)]
@@ -262,6 +296,81 @@ mod tests {
         fn returns_false_on_root() {
             let mut val: DirStack<String, ListState> = DirStack::new(Vec::new());
             assert!(!val.leave());
+        }
+    }
+
+    mod select_path {
+        use ratatui::widgets::ListState;
+        use rmpc_mpd::commands::Song;
+
+        use crate::ui::{
+            dir_or_song::DirOrSong,
+            dirstack::{DirStack, DirStackItem, Path},
+        };
+
+        fn dir(name: &str) -> DirOrSong {
+            DirOrSong::name_only(name.to_owned())
+        }
+
+        fn song(file: &str) -> DirOrSong {
+            DirOrSong::Song(Song { file: file.to_owned(), ..Default::default() })
+        }
+
+        fn stack() -> DirStack<DirOrSong, ListState> {
+            let mut stack = DirStack::new(vec![dir("a"), dir("b")]);
+            stack.insert(["b"].into(), vec![dir("c"), dir("d")]);
+            stack.insert(["b", "d"].into(), vec![song("b/d/1"), song("b/d/2")]);
+            stack
+        }
+
+        fn selected(stack: &DirStack<DirOrSong, ListState>) -> Option<&str> {
+            stack.current().selected().map(DirStackItem::as_path)
+        }
+
+        #[test]
+        fn selects_every_level_on_the_way() {
+            let mut stack = stack();
+
+            assert!(stack.select_path(&["b", "d", "b/d/2"].into(), 0));
+
+            assert_eq!(stack.path(), &Path::from(["b", "d"]));
+            assert_eq!(selected(&stack), Some("b/d/2"));
+            assert_eq!(stack.previous().and_then(|dir| dir.selected_idx()), Some(1));
+            assert_eq!(stack.get(&Path::new()).and_then(|dir| dir.selected_idx()), Some(1));
+        }
+
+        #[test]
+        fn leaves_position_untouched_on_a_miss() {
+            let mut stack = stack();
+            stack.current_mut().select_idx(1, 0);
+            stack.enter();
+
+            assert!(!stack.select_path(&["b", "d", "b/d/3"].into(), 0));
+            assert!(!stack.select_path(&["b", "x", "b/x/1"].into(), 0));
+
+            assert_eq!(stack.path(), &Path::from(["b"]));
+            assert_eq!(selected(&stack), Some("c"));
+        }
+
+        #[test]
+        fn enters_only_dirs() {
+            let mut stack: DirStack<DirOrSong, ListState> =
+                DirStack::new(vec![song("x"), dir("x")]);
+            stack.insert(["x"].into(), vec![song("x/1")]);
+
+            assert!(stack.select_path(&["x", "x/1"].into(), 0));
+
+            assert_eq!(stack.previous().and_then(|dir| dir.selected_idx()), Some(1));
+        }
+
+        #[test]
+        fn carries_the_viewport_to_every_level() {
+            let mut stack = stack();
+            stack.current_mut().state.set_viewport_len(Some(7));
+
+            assert!(stack.select_path(&["b", "d", "b/d/2"].into(), 0));
+
+            assert_eq!(stack.current().state.viewport_len(), Some(7));
         }
     }
 }

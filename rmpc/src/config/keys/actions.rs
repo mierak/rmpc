@@ -346,6 +346,7 @@ pub enum QueueActionsFile {
     AddToPlaylist,
     #[deprecated]
     ShowInfo,
+    #[deprecated]
     JumpToCurrent,
     Shuffle,
     SortByColumn(usize),
@@ -361,7 +362,6 @@ pub enum QueueActions {
     Delete,
     DeleteAll,
     Play,
-    JumpToCurrent,
     Shuffle,
     Unused,
     SelectAlbum,
@@ -380,7 +380,7 @@ impl TryFrom<QueueActionsFile> for QueueActions {
             QueueActionsFile::Save => Ok(QueueActions::Unused),
             QueueActionsFile::AddToPlaylist => Ok(QueueActions::Unused),
             QueueActionsFile::ShowInfo => Ok(QueueActions::Unused),
-            QueueActionsFile::JumpToCurrent => Ok(QueueActions::JumpToCurrent),
+            QueueActionsFile::JumpToCurrent => Ok(QueueActions::Unused),
             QueueActionsFile::SelectAlbum() => Ok(QueueActions::SelectAlbum),
             QueueActionsFile::Shuffle => Ok(QueueActions::Shuffle),
             QueueActionsFile::SortByColumn(idx) => {
@@ -418,9 +418,6 @@ impl ToDescription for QueueActions {
             QueueActions::DeleteAll => "Clear current queue".into(),
             QueueActions::Play => "Play song under cursor".into(),
             QueueActions::Unused => "unused".into(),
-            QueueActions::JumpToCurrent => {
-                "Moves the cursor in Queue table to the currently playing song".into()
-            }
             QueueActions::SelectAlbum => "Marks songs of album around selected song".into(),
             QueueActions::Shuffle => "Shuffles the current queue".into(),
             QueueActions::SortByColumn(idx) => {
@@ -1014,6 +1011,10 @@ pub enum CommonActionFile {
         #[serde(default)]
         kind: DeleteKind,
     },
+    JumpToCurrent {
+        #[serde(default)]
+        target_tab: Option<String>,
+    },
 }
 
 #[derive(Debug, Display, Clone, EnumDiscriminants, PartialEq)]
@@ -1069,6 +1070,9 @@ pub enum CommonAction {
     },
     DeleteFromPlaylist {
         kind: DeleteKind,
+    },
+    JumpToCurrent {
+        target_tab: Option<TabName>,
     },
 }
 
@@ -1269,6 +1273,12 @@ impl ToDescription for CommonAction {
 
                 buf.into()
             }
+            CommonAction::JumpToCurrent { target_tab: None } => {
+                "Moves the cursor to the currently playing song".into()
+            }
+            CommonAction::JumpToCurrent { target_tab: Some(tab) } => {
+                format!("Moves the cursor to the currently playing song in the '{tab}' tab").into()
+            }
         }
     }
 }
@@ -1393,6 +1403,9 @@ impl TryFrom<CommonActionFile> for CommonAction {
             CommonActionFile::Save { kind, current } => CommonAction::Save { kind, current },
             CommonActionFile::DeleteFromPlaylist { kind } => {
                 CommonAction::DeleteFromPlaylist { kind }
+            }
+            CommonActionFile::JumpToCurrent { target_tab } => {
+                CommonAction::JumpToCurrent { target_tab: target_tab.map(TabName::from) }
             }
         })
     }

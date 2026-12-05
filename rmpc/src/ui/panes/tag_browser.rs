@@ -9,7 +9,7 @@ use rmpc_mpd::{
     mpd_client::MpdClient,
 };
 
-use super::Pane;
+use super::{Pane, SongJumpResult};
 use crate::{
     MpdQueryResult,
     config::{
@@ -255,30 +255,49 @@ impl TagBrowserPane {
         );
     }
 
-    fn queue_root_fetch(&mut self, ctx: &Ctx) -> Result<()> {
-        let target = self.target_pane.clone();
-        if self.tags[0].group_by.len() > 1 {
-            let primary_tag: Tag = self.tags[0].group_by[0][0].clone().try_into()?;
-            let group_tags: Vec<Tag> = self.tags[0].group_by[1..]
-                .iter()
-                .filter_map(|props| props.first().and_then(|p| p.clone().try_into().ok()))
-                .collect();
-            ctx.query().id(INIT_GROUPED).replace_id(INIT_GROUPED).target(target).query(
-                move |client| {
-                    let result = client
-                        .list_tag_grouped(primary_tag, &group_tags, None)
-                        .context("Cannot list grouped tags")?;
-                    Ok(MpdQueryResult::TagGroupedList { data: result })
-                },
-            );
-        } else {
-            let root_tag = self.tags[0].group_by[0][0].clone().try_into()?;
-            ctx.query().id(INIT).replace_id(INIT).target(target).query(move |client| {
-                let result = client.list_tag(root_tag, None).context("Cannot list artists")?;
+    fn process_tag_list(&mut self, data: Vec<String>, ctx: &Ctx) {
+        let sort_opts = ctx.config.browser_song_sort.as_ref();
+
+        let data = data
+            .into_iter()
+            .sorted_by(|a, b| StringCompare::from(sort_opts).compare(a, b))
+            .map(DirOrSong::name_only)
+            .collect_vec();
+
+        self.stack = DirStack::new(data);
+    }
+
+    fn root_query(
+        &self,
+        file: Option<String>,
+    ) -> Result<impl FnOnce(&mut Client<'_>) -> Result<MpdQueryResult> + Send + 'static> {
+        let grouped = self.tags[0].group_by.len() > 1;
+        let root_tag: Tag = self.tags[0].group_by[0][0].clone().try_into()?;
+        let group_tags: Vec<Tag> = self.tags[0].group_by[1..]
+            .iter()
+            .filter_map(|props| props.first().and_then(|p| p.clone().try_into().ok()))
+            .collect();
+
+        Ok(move |client: &mut Client<'_>| {
+            let file_filter = file.as_deref().map(|file| [Filter::new(Tag::File, file)]);
+            let filter = file_filter.as_ref().map(|filter| filter.as_slice());
+            if grouped {
+                let result = client
+                    .list_tag_grouped(root_tag, &group_tags, filter)
+                    .context("Cannot list grouped tags")?;
+                Ok(MpdQueryResult::TagGroupedList { data: result })
+            } else {
+                let result = client.list_tag(root_tag, filter).context("Cannot list artists")?;
                 log::debug!("Fetched root tag values: {:?}", result.0);
                 Ok(MpdQueryResult::LsInfo { data: result.0, path: None })
-            });
-        }
+            }
+        })
+    }
+
+    fn queue_root_fetch(&mut self, ctx: &Ctx) -> Result<()> {
+        let id = if self.tags[0].group_by.len() > 1 { INIT_GROUPED } else { INIT };
+        let query = self.root_query(None)?;
+        ctx.query().id(id).replace_id(id).target(self.target_pane.clone()).query(query);
         Ok(())
     }
 
@@ -326,6 +345,7 @@ impl Pane for TagBrowserPane {
             UiEvent::Database => {
                 self.stack = DirStack::default();
                 self.queue_root_fetch(ctx)?;
+                self.initialized = true;
             }
             UiEvent::Reconnected => {
                 self.initialized = false;
@@ -351,6 +371,10 @@ impl Pane for TagBrowserPane {
         Ok(())
     }
 
+    fn jump_to_song(&mut self, song: &Song, ctx: &Ctx) -> Result<SongJumpResult> {
+        BrowserPane::jump_to_song(self, song, ctx)
+    }
+
     fn on_query_finished(
         &mut self,
         id: &'static str,
@@ -363,6 +387,10 @@ impl Pane for TagBrowserPane {
                 let Some(root_path) = path.and_then(|v| v.as_slice().iter().next().cloned()) else {
                     return Ok(());
                 };
+                let root = Path::from(root_path.as_str());
+                if self.stack.get(&root).is_some_and(|dir| !dir.items.is_empty()) {
+                    return Ok(());
+                }
 
                 self.process_songs(root_path, data, ctx);
                 self.fetch_data_internal(ctx)?;
@@ -376,15 +404,7 @@ impl Pane for TagBrowserPane {
                 ctx.render()?;
             }
             (INIT, MpdQueryResult::LsInfo { data, path: _ }) => {
-                let sort_opts = ctx.config.browser_song_sort.as_ref();
-
-                let data = data
-                    .into_iter()
-                    .sorted_by(|a, b| StringCompare::from(sort_opts).compare(a, b))
-                    .map(DirOrSong::name_only)
-                    .collect_vec();
-
-                self.stack = DirStack::new(data);
+                self.process_tag_list(data, ctx);
                 if let Some(sel) = self.stack.current().selected() {
                     self.fetch_data(sel, ctx)?;
                 }
@@ -493,6 +513,57 @@ impl BrowserPane<DirOrSong> for TagBrowserPane {
             }
         }
         Ok(())
+    }
+
+    fn get_song_path(&mut self, song: &Song, ctx: &Ctx) -> Result<Option<Path>> {
+        if self.stack.get(&Path::new()).is_none_or(|root| root.items.is_empty()) {
+            match ctx.query_sync(self.root_query(None)?)? {
+                MpdQueryResult::LsInfo { data, .. } => self.process_tag_list(data, ctx),
+                MpdQueryResult::TagGroupedList { data } => self.process_grouped_list(data, ctx),
+                _ => {}
+            }
+            self.initialized = true;
+        }
+
+        let root_items =
+            self.stack.get(&Path::new()).map(|root| root.items.as_slice()).unwrap_or_default();
+        let root = match ctx.query_sync(self.root_query(Some(song.file.clone()))?)? {
+            MpdQueryResult::LsInfo { data: values, .. } => {
+                root_items.iter().find(|item| values.iter().any(|value| value == item.as_path()))
+            }
+            MpdQueryResult::TagGroupedList { data } => {
+                let mut groups = data.0;
+                for group in &mut groups {
+                    group.retain(|_, value| !value.is_empty());
+                }
+                root_items.iter().find(
+                    |item| matches!(item, DirOrSong::Dir { metadata, .. } if groups.contains(metadata)),
+                )
+            }
+            _ => None,
+        };
+        let Some(root) = root.cloned() else {
+            return Ok(None);
+        };
+
+        let root_path = Path::from(root.as_path());
+        if self.stack.get(&root_path).is_none_or(|dir| dir.items.is_empty()) {
+            let filter = self.root_item_filter(&root)?;
+            let songs = ctx.query_sync(move |client| {
+                let filter = filter
+                    .into_iter()
+                    .map(|(tag, kind, value)| Filter::new_with_kind(tag, value, kind))
+                    .collect_vec();
+                Ok(client.find(&filter)?)
+            })?;
+            self.process_songs(root.as_path().to_owned(), songs, ctx);
+        }
+
+        Ok(self.stack.entries().find_map(|(path, dir)| {
+            let holds_song = path.starts_with(&root_path)
+                && dir.items.iter().any(|item| item.is_file() && item.as_path() == song.file);
+            holds_song.then(|| path.join(&song.file))
+        }))
     }
 }
 

@@ -7,14 +7,17 @@ use ratatui::{Frame, prelude::Rect, widgets::ListState};
 use rmpc_mpd::{
     client::Client,
     commands::Song,
-    mpd_client::MpdClient,
+    filter::{Filter, Tag},
+    mpd_client::{MpdClient, MpdCommand},
+    proto_client::ProtoClient,
     single_or_range::SingleOrRange,
 };
+use rmpc_shared::version::Version;
 
-use super::Pane;
+use super::{Pane, SongJumpResult};
 use crate::{
     MpdQueryResult,
-    config::tabs::PaneType,
+    config::{Config, tabs::PaneType},
     ctx::Ctx,
     shared::{
         cmp::StringCompare,
@@ -29,7 +32,7 @@ use crate::{
         UiEvent,
         browser::{BrowserPane, MoveDirection},
         dir_or_song::DirOrSong,
-        dirstack::{DirStack, DirStackItem},
+        dirstack::{DirStack, DirStackItem, Path},
         input::InputResultEvent,
         modals::{info_list_modal::InfoListModal, input_modal::InputModal},
         widgets::browser::{Browser, BrowserArea},
@@ -50,6 +53,7 @@ const INIT: &str = "init";
 const REINIT: &str = "reinit";
 const FETCH_DATA: &str = "fetch_data";
 const PLAYLIST_INFO: &str = "preview";
+const SEARCH_BATCH_SIZE: usize = 20;
 
 impl PlaylistsPane {
     pub fn new(_ctx: &Ctx) -> Self {
@@ -66,16 +70,10 @@ impl Pane for PlaylistsPane {
 
     fn before_show(&mut self, ctx: &Ctx) -> Result<()> {
         if !self.initialized {
-            let compare = StringCompare::from(ctx.config.browser_song_sort.as_ref());
+            let config = ctx.config.clone();
             ctx.query().id(INIT).target(PaneType::Playlists).replace_id(INIT).query(
                 move |client| {
-                    let result: Vec<_> = client
-                        .list_playlists()
-                        .context("Cannot list playlists")?
-                        .into_iter()
-                        .sorted_by(|a, b| compare.compare(&a.name, &b.name))
-                        .map(|playlist| DirOrSong::playlist_name_only(playlist.name))
-                        .collect();
+                    let result = list_playlists(client, &config)?;
                     Ok(MpdQueryResult::DirOrSong { data: result, path: None })
                 },
             );
@@ -94,21 +92,14 @@ impl Pane for PlaylistsPane {
                     _ => return Ok(()),
                 };
 
-                let sort_opts = ctx.config.browser_song_sort.clone();
+                let config = ctx.config.clone();
                 ctx.query().id(id).replace_id(id).target(PaneType::Playlists).query(
                     move |client| {
-                        let result: Vec<_> = client
-                            .list_playlists()
-                            .context("Cannot list playlists")?
-                            .into_iter()
-                            .sorted_by(|a, b| {
-                                StringCompare::from(sort_opts.as_ref()).compare(&a.name, &b.name)
-                            })
-                            .map(|playlist| DirOrSong::playlist_name_only(playlist.name))
-                            .collect();
+                        let result = list_playlists(client, &config)?;
                         Ok(MpdQueryResult::DirOrSong { data: result, path: None })
                     },
                 );
+                self.initialized = true;
             }
             UiEvent::Reconnected => {
                 self.initialized = false;
@@ -133,6 +124,10 @@ impl Pane for PlaylistsPane {
         self.handle_common_action(event, ctx)?;
         self.handle_global_action(event, ctx)?;
         Ok(())
+    }
+
+    fn jump_to_song(&mut self, song: &Song, ctx: &Ctx) -> Result<SongJumpResult> {
+        BrowserPane::jump_to_song(self, song, ctx)
     }
 
     fn on_query_finished(
@@ -160,6 +155,9 @@ impl Pane for PlaylistsPane {
                     log::error!(path:?, current_path:? = self.stack().path(); "Cannot insert data because path is not provided");
                     return Ok(());
                 };
+                if self.stack.get(&path).is_some_and(|dir| !dir.items.is_empty()) {
+                    return Ok(());
+                }
 
                 self.stack_mut().insert(path, data);
                 self.fetch_data_internal(ctx)?;
@@ -256,26 +254,24 @@ impl Pane for PlaylistsPane {
                         ctx.render()?;
                     }
                     [] => {
-                        let Some((selected_idx, selected_playlist)) = self
+                        new_stack.current_mut().state.set_viewport_len(old_viewport_len);
+                        if let Some((selected_idx, selected_playlist)) = self
                             .stack()
                             .current()
                             .selected_with_idx()
                             .map(|(idx, playlist)| (idx, playlist.as_path()))
-                        else {
-                            log::warn!(stack:? = self.stack(); "Expected playlist to be selected");
-                            return Ok(());
-                        };
-                        let idx_to_select = new_stack
-                            .current()
-                            .items
-                            .iter()
-                            .find_position(|item| item.as_path() == selected_playlist)
-                            .map_or(selected_idx, |(idx, _)| idx);
-                        new_stack.current_mut().state.set_viewport_len(old_viewport_len);
-                        new_stack
-                            .current_mut()
-                            .state
-                            .select(Some(idx_to_select), ctx.config.scrolloff);
+                        {
+                            let idx_to_select = new_stack
+                                .current()
+                                .items
+                                .iter()
+                                .find_position(|item| item.as_path() == selected_playlist)
+                                .map_or(selected_idx, |(idx, _)| idx);
+                            new_stack
+                                .current_mut()
+                                .state
+                                .select(Some(idx_to_select), ctx.config.scrolloff);
+                        }
 
                         self.stack = new_stack;
                         if let Some(sel) = self.stack.current().selected() {
@@ -504,4 +500,86 @@ impl BrowserPane<DirOrSong> for PlaylistsPane {
 
         Ok(())
     }
+
+    fn get_song_path(&mut self, song: &Song, ctx: &Ctx) -> Result<Option<Path>> {
+        if ctx.mpd_version < Version::new(0, 24, 0) {
+            return Ok(None);
+        }
+
+        if self.stack.get(&Path::new()).is_none_or(|root| root.items.is_empty()) {
+            let config = ctx.config.clone();
+            self.stack =
+                DirStack::new(ctx.query_sync(move |client| list_playlists(client, &config))?);
+            self.initialized = true;
+        }
+
+        let root = self.stack.get(&Path::new());
+        let current = root.and_then(|root| root.selected()).map(DirStackItem::as_path);
+        if let Some(current) = current
+            && self
+                .stack
+                .get(&Path::from(current))
+                .is_some_and(|dir| dir.items.iter().any(|item| item.as_path() == song.file))
+        {
+            return Ok(Some(Path::from([current, song.file.as_str()])));
+        }
+
+        let playlists = root
+            .map(|root| {
+                root.items
+                    .iter()
+                    .map(|item| item.as_path().to_owned())
+                    .sorted_by_key(|playlist| Some(playlist.as_str()) != current)
+                    .collect_vec()
+            })
+            .unwrap_or_default();
+        let file = song.file.clone();
+        let found = ctx.query_sync(move |client| {
+            let filter = [Filter::new(Tag::File, file.as_str())];
+            for batch in playlists.chunks(SEARCH_BATCH_SIZE) {
+                client.send_start_cmd_list_ok()?;
+                for playlist in batch {
+                    client.send_search_playlist(playlist, &filter)?;
+                }
+                client.send_execute_cmd_list()?;
+
+                let mut matched = None;
+                for playlist in batch {
+                    let songs: Vec<Song> = client.read_response()?;
+                    if matched.is_none() && songs.iter().any(|song| song.file == file) {
+                        matched = Some(playlist);
+                    }
+                }
+                client.read_ok()?;
+
+                if let Some(playlist) = matched {
+                    return Ok(Some((
+                        playlist.clone(),
+                        client.list_playlist_info(playlist, None)?,
+                    )));
+                }
+            }
+            Ok(None)
+        })?;
+        let Some((playlist, songs)) = found else {
+            return Ok(None);
+        };
+
+        self.stack.insert(
+            Path::from(playlist.as_str()),
+            songs.into_iter().map(DirOrSong::Song).collect(),
+        );
+        Ok(Some(Path::from([playlist.as_str(), song.file.as_str()])))
+    }
+}
+
+fn list_playlists(client: &mut Client<'_>, config: &Config) -> Result<Vec<DirOrSong>> {
+    let compare = StringCompare::from(config.browser_song_sort.as_ref());
+    Ok(client
+        .list_playlists()
+        .context("Cannot list playlists")?
+        .into_iter()
+        .sorted_by(|a, b| compare.compare(&a.name, &b.name))
+        .map(|playlist| DirOrSong::playlist_name_only(playlist.name))
+        .collect())
 }

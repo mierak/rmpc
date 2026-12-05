@@ -31,6 +31,14 @@ impl Path {
     pub fn current_dir(&self) -> Option<&str> {
         self.0.last().map(|s| s.as_str())
     }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn starts_with(&self, other: &Path) -> bool {
+        self.as_slice().starts_with(other.as_slice())
+    }
 }
 
 impl std::fmt::Display for Path {
