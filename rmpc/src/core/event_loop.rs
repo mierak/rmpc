@@ -615,11 +615,11 @@ fn main_task<B: Backend + std::io::Write>(
                                 .then(|| ctx.current_song().map(|s| s.file.clone()))
                                 .flatten();
 
-                            let new_song_id = new_current_song.as_ref().map(|s| s.id);
+                            ctx.set_current_song(new_current_song);
+
+                            let new_song_id = ctx.current_song().map(|s| s.id);
                             let is_new_song =
                                 new_song_id.is_some() && new_song_id != current_song_id;
-
-                            ctx.set_current_song(new_current_song);
 
                             if is_new_song {
                                 if let Some(command) = &ctx.config.on_song_change {
