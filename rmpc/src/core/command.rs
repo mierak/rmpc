@@ -545,6 +545,7 @@ impl From<Provider> for YtDlpHost {
 pub fn run_external_blocking<'a, E>(
     command: &[String],
     command_args: &[String],
+    prompt: bool,
     envs: E,
 ) -> Result<()>
 where
@@ -554,23 +555,30 @@ where
         bail!("Invalid command: {command:?}");
     };
 
-    let (mut used_count, cmd) = args::replace_arg_placeholder(cmd, command_args)?;
-    let mut cmd = std::process::Command::new(cmd);
+    let mut cmd = if prompt {
+        let (mut used_count, cmd) = args::replace_arg_placeholder(cmd, command_args)?;
+        let mut cmd = std::process::Command::new(cmd);
 
-    for arg in args {
-        if used_count > command_args.len() {
-            bail!("Not enough arguments provided for command");
+        for arg in args {
+            if used_count > command_args.len() {
+                bail!("Not enough arguments provided for command");
+            }
+
+            let (arg_used_count, arg) =
+                args::replace_arg_placeholder(arg, &command_args[used_count..])?;
+            used_count += arg_used_count;
+            cmd.arg(arg);
         }
 
-        let (arg_used_count, arg) =
-            args::replace_arg_placeholder(arg, &command_args[used_count..])?;
-        used_count += arg_used_count;
-        cmd.arg(arg);
-    }
-
-    if used_count < command_args.len() {
-        bail!("Too many arguments provided for command");
-    }
+        if used_count < command_args.len() {
+            bail!("Too many arguments provided for command");
+        }
+        cmd
+    } else {
+        let mut cmd = std::process::Command::new(cmd);
+        cmd.args(args);
+        cmd
+    };
 
     for (key, val) in envs {
         cmd.env(key, val);
@@ -601,6 +609,7 @@ where
 pub fn run_external<K: Into<String>, V: Into<String>>(
     command: Arc<Vec<String>>,
     command_args: Vec<String>,
+    prompt: bool,
     envs: Vec<(K, V)>,
 ) {
     let envs = envs.into_iter().map(|(k, v)| (k.into(), v.into())).collect_vec();
@@ -609,6 +618,7 @@ pub fn run_external<K: Into<String>, V: Into<String>>(
         if let Err(err) = run_external_blocking(
             command.as_slice(),
             &command_args,
+            prompt,
             envs.iter().map(|(k, v)| (k.as_str(), v.as_str())),
         ) {
             status_error!("{}", err);
