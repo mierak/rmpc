@@ -104,6 +104,10 @@ pub struct BrowserTagConfig {
 
 pub fn tag_property(tags: &[SongPropertyFile]) -> Property<SongProperty> {
     let primary_tag = SongProperty::from(tags[0].clone());
+    let tag_name = match &primary_tag {
+        SongProperty::Other(name) => name.clone(),
+        other => other.to_string().to_lowercase(),
+    };
 
     Property {
         kind: PropertyKindOrText::Property(primary_tag.clone()),
@@ -111,7 +115,7 @@ pub fn tag_property(tags: &[SongPropertyFile]) -> Property<SongProperty> {
         default: Some(tags.get(1..).filter(|rest| !rest.is_empty()).map_or_else(
             || {
                 Box::new(Property {
-                    kind: PropertyKindOrText::Text(format!("<no {primary_tag}>")),
+                    kind: PropertyKindOrText::Text(format!("<no {tag_name}>")),
                     style: None,
                     default: None,
                 })
