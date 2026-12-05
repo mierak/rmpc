@@ -220,7 +220,9 @@ impl<'panes> PaneContainer<'panes> {
                             }
                         },
                         sort_by: match sort_by {
-                            AlbumSortMode::Name => None,
+                            AlbumSortMode::Name => {
+                                Some(vec![vec![SongProperty::Album], date_tags.clone()])
+                            }
                             AlbumSortMode::Date => {
                                 Some(vec![date_tags.clone(), vec![SongProperty::Album]])
                             }
@@ -250,7 +252,9 @@ impl<'panes> PaneContainer<'panes> {
                             }
                         },
                         sort_by: match sort_by {
-                            AlbumSortMode::Name => None,
+                            AlbumSortMode::Name => {
+                                Some(vec![vec![SongProperty::Album], date_tags.clone()])
+                            }
                             AlbumSortMode::Date => {
                                 Some(vec![date_tags.clone(), vec![SongProperty::Album]])
                             }
