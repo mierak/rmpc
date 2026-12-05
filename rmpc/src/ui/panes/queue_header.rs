@@ -104,10 +104,6 @@ impl QueueHeaderPane {
 
     pub fn evaluate_content(format: &Property<SongProperty>, ctx: &Ctx) -> Vec<(u32, String)> {
         match &format.kind {
-            PropertyKindOrText::Text(_) => {
-                // Do nothing, everything is a constant text
-                Vec::new()
-            }
             PropertyKindOrText::Sticker(sticker_name) => ctx
                 .queue
                 .iter()
@@ -121,7 +117,8 @@ impl QueueHeaderPane {
                     )
                 })
                 .collect_vec(),
-            PropertyKindOrText::Property(_)
+            PropertyKindOrText::Text(_)
+            | PropertyKindOrText::Property(_)
             | PropertyKindOrText::Group(_)
             | PropertyKindOrText::Transform(_) => ctx
                 .queue
