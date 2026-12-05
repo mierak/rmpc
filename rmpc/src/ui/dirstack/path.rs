@@ -28,10 +28,6 @@ impl Path {
         self.0.as_slice()
     }
 
-    pub fn current_dir(&self) -> Option<&str> {
-        self.0.last().map(|s| s.as_str())
-    }
-
     pub fn len(&self) -> usize {
         self.0.len()
     }

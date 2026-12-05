@@ -191,9 +191,9 @@ where
         Ok(())
     }
 
-    fn initial_playlist_name(&self, all: bool) -> Option<String> {
+    fn initial_playlist_name(&self, all: bool, ctx: &Ctx) -> Option<String> {
         if all {
-            return self.stack().path().current_dir().map(|v| v.to_owned());
+            return self.stack().previous()?.selected().map(|dir| dir.format(&[], "", ctx));
         }
 
         if !self.stack().current().marked().is_empty() {
@@ -201,7 +201,7 @@ where
         } else if let Some(selected) = self.stack().current().selected()
             && !selected.is_file()
         {
-            Some(selected.as_path().to_owned())
+            Some(selected.format(&[], "", ctx))
         } else {
             None
         }
@@ -776,7 +776,7 @@ where
 
                 let modal = create_save_modal(
                     song_paths,
-                    self.initial_playlist_name(all),
+                    self.initial_playlist_name(all, ctx),
                     duplicates_strategy,
                     ctx,
                 )?;
@@ -880,7 +880,7 @@ where
                 }
 
                 let songs_in_items_clone = list_songs_in_items.clone();
-                let initial_playlist_name = self.initial_playlist_name(false);
+                let initial_playlist_name = self.initial_playlist_name(false, ctx);
                 section.add_item("Create playlist", move |ctx| {
                     modal!(
                         ctx,
