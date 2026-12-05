@@ -60,7 +60,11 @@ impl From<ArtistsFile> for Artists {
         Self {
             album_display_mode: value.album_display_mode,
             album_sort_by: value.album_sort_by,
-            album_date_tags: value.album_date_tags,
+            album_date_tags: if value.album_date_tags.is_empty() {
+                ArtistsFile::default().album_date_tags
+            } else {
+                value.album_date_tags
+            },
         }
     }
 }
