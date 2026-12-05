@@ -263,7 +263,7 @@ where
                             let args = args::split_command_line(value)?;
                             ctx.query().id(EXTERNAL_COMMAND).query(move |client| {
                                 let songs = (list_songs)(client)?;
-                                Ok(MpdQueryResult::ExternalCommand(command, args, songs))
+                                Ok(MpdQueryResult::ExternalCommand(command, args, true, songs))
                             });
                             Ok(())
                         },)
@@ -271,7 +271,7 @@ where
                 } else {
                     ctx.query().id(EXTERNAL_COMMAND).query(move |client| {
                         let songs = (list_songs)(client)?;
-                        Ok(MpdQueryResult::ExternalCommand(command, Vec::new(), songs))
+                        Ok(MpdQueryResult::ExternalCommand(command, Vec::new(), false, songs))
                     });
                 }
             }

@@ -1385,13 +1385,13 @@ impl Pane for QueuePane {
                             InputModal::new(ctx).title("Enter arguments").on_confirm(
                                 move |_ctx, value| {
                                     let args = args::split_command_line(value)?;
-                                    run_external(command, args, songs);
+                                    run_external(command, args, true, songs);
                                     Ok(())
                                 },
                             )
                         );
                     } else {
-                        run_external(command.clone(), Vec::new(), songs);
+                        run_external(command.clone(), Vec::new(), false, songs);
                     }
                 }
                 _ => {

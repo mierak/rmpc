@@ -667,6 +667,7 @@ impl<'ui> Ui<'ui> {
                                     run_external(
                                         command,
                                         args::split_command_line(value)?,
+                                        true,
                                         create_env(ctx, std::iter::empty::<&str>()),
                                     );
                                     Ok(())
@@ -677,6 +678,7 @@ impl<'ui> Ui<'ui> {
                         run_external(
                             command.clone(),
                             Vec::new(),
+                            false,
                             create_env(ctx, std::iter::empty::<&str>()),
                         );
                     }
