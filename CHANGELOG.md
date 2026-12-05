@@ -72,6 +72,8 @@ All notable changes to this project will be documented in this file.
 - Raise MSRV to 1.97.1
 - Rmpc will no longer enable config hot reload if the config file is specified with the
   `--config`/`-c` flags and is not located in one of the standard directories used by rmpc.
+- `Volume` pane not letting users use only partially default symbols, if you want to disable the
+  start/end symbols, set them to `None` explicitly instead of leaving them out.
 
 ### Fixed
 
@@ -120,7 +122,6 @@ keybinds
 - AlbumArt no longer double rendering on config reload
 - Improve rendering performance of the Queue pane
 - Remove dependency on flake-utils in Nix flake and use channels tarball
-- `Volume` pane not letting users use only partially default symbols
 - Reading of album art from the directory to be compatible with MPD 25
 
 ## [0.11.0] - 2026-02-01
