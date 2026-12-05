@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- `JumpToCurrent()` navigation action to select the currently playing song in the Queue and browser
+  panes
 - `--instance`/`-i` rmpcd flag to register MPRIS as `org.mpris.MediaPlayer2.mpd.<instance>`,
   allowing multiple instances to expose MPRIS at once
 - `mpris_identity` rmpcd config option to set the player name shown by MPRIS clients
@@ -53,6 +55,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- **Breaking** Removed `JumpToCurrent` keybind in the queue section. Use the new `JumpToCurrent()`
+  keybind in the navigation section instead.
 - **Breaking** Some color styling options have changed, mainly in relation to `text_color`, you
   might have to update your theme to get to the old appearance
 - **Breaking** `config.artists` is now ignored in the `Browser` panes. Use the configuration in the

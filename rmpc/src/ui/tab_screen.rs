@@ -3,8 +3,14 @@ use std::{collections::HashMap, time::Instant};
 use anyhow::{Context, Result};
 use itertools::Itertools;
 use ratatui::{Frame, layout::Rect, style::Style, widgets::Block};
+use rmpc_mpd::commands::Song;
 
-use super::{Pane as _, PaneContainer, Panes, panes::pane_call};
+use super::{
+    Pane as _,
+    PaneContainer,
+    Panes,
+    panes::{SongJumpResult, pane_call},
+};
 use crate::{
     config::{keys::CommonAction, tabs::SizedPaneOrSplit},
     ctx::Ctx,
@@ -56,6 +62,33 @@ impl TabScreen {
         if let Some(data) = self.pane_data.get_mut(&id) {
             data.active = Instant::now();
         }
+    }
+
+    pub fn jump_to_song(
+        &mut self,
+        panes: &mut PaneContainer,
+        song: &Song,
+        ctx: &Ctx,
+    ) -> Result<SongJumpResult> {
+        let mut candidates =
+            self.panes.panes_iter().map(|pane| (pane.pane.clone(), pane.id)).collect_vec();
+        candidates.sort_by_key(|(_, id)| *id != self.focused);
+
+        let mut result = SongJumpResult::PaneCannotShowSong;
+        for (pane_type, id) in candidates {
+            let mut pane = panes.get_mut(&pane_type, ctx)?;
+            match pane_call!(pane, jump_to_song(song, ctx))? {
+                SongJumpResult::PaneCannotShowSong => {}
+                SongJumpResult::NotFound => result = SongJumpResult::NotFound,
+                SongJumpResult::Found => {
+                    self.set_focused(id);
+                    // Keep the focus when the tab is shown for the first time
+                    self.initialized = true;
+                    return Ok(SongJumpResult::Found);
+                }
+            }
+        }
+        Ok(result)
     }
 }
 

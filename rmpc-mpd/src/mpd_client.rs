@@ -166,6 +166,7 @@ pub trait MpdCommand {
         playlist: &str,
         range: Option<SingleOrRange>,
     ) -> MpdResult<()>;
+    fn send_search_playlist(&mut self, name: &str, filter: &[Filter<'_>]) -> MpdResult<()>;
     fn send_load_playlist(&mut self, name: &str, position: Option<QueuePosition>) -> MpdResult<()>;
     fn send_rename_playlist(&mut self, name: &str, new_name: &str) -> MpdResult<()>;
     fn send_delete_playlist(&mut self, name: &str) -> MpdResult<()>;
@@ -319,6 +320,7 @@ pub trait MpdClient: Sized {
         playlist: &str,
         range: Option<SingleOrRange>,
     ) -> MpdResult<Vec<Song>>;
+    fn search_playlist(&mut self, name: &str, filter: &[Filter<'_>]) -> MpdResult<Vec<Song>>;
     fn load_playlist(&mut self, name: &str, position: Option<QueuePosition>) -> MpdResult<()>;
     fn rename_playlist(&mut self, name: &str, new_name: &str) -> MpdResult<()>;
     fn delete_playlist(&mut self, name: &str) -> MpdResult<()>;
@@ -733,6 +735,19 @@ impl<T: SocketClient> MpdCommand for T {
         } else {
             self.execute(&format!("listplaylistinfo {}", playlist.quote_and_escape()))
         }
+    }
+
+    fn send_search_playlist(&mut self, name: &str, filter: &[Filter<'_>]) -> MpdResult<()> {
+        if self.version() < Version::new(0, 24, 0) {
+            return Err(MpdError::UnsupportedMpdVersion(
+                "searchplaylist can only be used since MPD 0.24.0",
+            ));
+        }
+        self.execute(&format!(
+            "searchplaylist {} \"({})\"",
+            name.quote_and_escape(),
+            filter.to_query_str()
+        ))
     }
 
     fn send_load_playlist(&mut self, name: &str, position: Option<QueuePosition>) -> MpdResult<()> {

@@ -11,6 +11,7 @@ pub struct DirState<T: ScrollingState> {
     pub marked: BTreeSet<usize>,
     content_len: Option<usize>,
     viewport_len: Option<usize>,
+    pending_scrolloff: Option<usize>,
 }
 
 #[allow(dead_code)]
@@ -50,6 +51,11 @@ impl<T: ScrollingState> DirState<T> {
     pub fn set_content_and_viewport_len(&mut self, content_len: usize, viewport_len: usize) {
         self.content_len = Some(content_len);
         self.viewport_len = Some(viewport_len);
+
+        if let Some(scrolloff) = self.pending_scrolloff {
+            self.apply_scrolloff(scrolloff);
+            self.scrollbar_state = self.scrollbar_state.position(self.offset());
+        }
 
         let max_offset = content_len.saturating_sub(viewport_len);
         if self.inner.offset() > max_offset {
@@ -330,7 +336,11 @@ impl<T: ScrollingState> DirState<T> {
     }
 
     fn apply_scrolloff(&mut self, scrolloff: usize) {
-        let viewport_len = self.viewport_len.unwrap_or_default();
+        let Some(viewport_len) = self.viewport_len else {
+            self.pending_scrolloff = Some(scrolloff);
+            return;
+        };
+        self.pending_scrolloff = None;
         let offset = self.inner.offset();
         let idx = self.get_selected().unwrap_or_default();
         let content_len = self.content_len.unwrap_or_default();
@@ -516,6 +526,30 @@ mod tests {
         subject.set_content_len(Some(1337));
 
         assert_eq!(subject.content_len, Some(1337));
+    }
+
+    #[test]
+    fn scrolloff_is_applied_once_the_viewport_is_known() {
+        let mut subject: DirState<ListState> = DirState::default();
+        subject.set_content_len(Some(100));
+
+        subject.select(Some(50), 5);
+        subject.set_content_and_viewport_len(100, 20);
+
+        assert_eq!(subject.offset(), 36);
+    }
+
+    #[test]
+    fn select_with_a_known_viewport_drops_the_pending_scrolloff() {
+        let mut subject: DirState<ListState> = DirState::default();
+        subject.set_content_len(Some(100));
+        subject.select(Some(50), 5);
+        subject.set_viewport_len(Some(20));
+
+        subject.select(Some(0), 0);
+        subject.set_content_and_viewport_len(100, 20);
+
+        assert_eq!(subject.offset(), 0);
     }
 
     mod first {

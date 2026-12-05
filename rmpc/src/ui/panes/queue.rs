@@ -80,7 +80,7 @@ use crate::{
             },
             select_modal::SelectModal,
         },
-        panes::queue_header::QueueHeaderPane,
+        panes::{SongJumpResult, queue_header::QueueHeaderPane},
         song_ext::SongExt as _,
         widgets::virtualized_table::VirtualizedTable,
     },
@@ -525,6 +525,16 @@ impl Pane for QueuePane {
         Ok(())
     }
 
+    fn jump_to_song(&mut self, song: &Song, ctx: &Ctx) -> Result<SongJumpResult> {
+        let Some(idx) = self.queue.items.iter().position(|item| item.id == song.id) else {
+            return Ok(SongJumpResult::NotFound);
+        };
+        let scrolloff =
+            if self.queue.selected_idx() == Some(idx) { usize::MAX } else { ctx.config.scrolloff };
+        self.queue.select_idx(idx, scrolloff);
+        Ok(SongJumpResult::Found)
+    }
+
     fn resize(&mut self, _area: Rect, ctx: &Ctx) -> Result<()> {
         self.queue.state.set_content_and_viewport_len(
             self.queue.len(),
@@ -826,23 +836,6 @@ impl Pane for QueuePane {
                         });
                     }
                 }
-                QueueActions::JumpToCurrent => {
-                    if let Some((idx, _)) = ctx.status.songid.and_then(|id| {
-                        self.queue.items.iter().enumerate().find(|(_, song)| song.id == id)
-                    }) {
-                        let scrolloff =
-                            if self.queue.selected_with_idx().is_some_and(|(i, _)| i == idx) {
-                                usize::MAX
-                            } else {
-                                ctx.config.scrolloff
-                            };
-                        self.queue.select_idx(idx, scrolloff);
-                        ctx.render()?;
-                    } else {
-                        status_info!("No song is currently playing");
-                    }
-                }
-
                 QueueActions::SelectAlbum => {
                     if let Some(selected_idx) = self.queue.selected_idx() {
                         let mut album_ranges = self.queue.items.as_slice().to_album_ranges();
@@ -1375,6 +1368,9 @@ impl Pane for QueuePane {
 
                     let modal = create_delete_modal(song_paths, confirmation, ctx)?;
                     modal!(ctx, modal);
+                }
+                CommonAction::JumpToCurrent { .. } => {
+                    event.abandon();
                 }
             }
         } else if let Some(action) = event.claim_global() {

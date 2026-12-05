@@ -65,6 +65,7 @@ use crate::{
             info_list_modal::SongCtx,
             menu::{add_to_playlist_or_show_modal, create_rating_modal, create_save_modal},
         },
+        panes::SongJumpResult,
     },
 };
 
@@ -814,11 +815,44 @@ impl<'ui> Ui<'ui> {
                         status_error!("No song is currently playing");
                     }
                 }
+                CommonAction::JumpToCurrent { target_tab } => {
+                    self.jump_to_current(target_tab.clone(), ctx)?;
+                }
                 _ => {}
             }
         }
 
         Ok(KeyHandleResult::None)
+    }
+
+    fn jump_to_current(&mut self, target_tab: Option<TabName>, ctx: &mut Ctx) -> Result<()> {
+        let Some(song) =
+            ctx.status.songid.and_then(|id| ctx.queue.iter().find(|song| song.id == id)).cloned()
+        else {
+            status_info!("No song is currently playing");
+            return Ok(());
+        };
+        let tab_name = target_tab.unwrap_or_else(|| ctx.active_tab.clone());
+        let Some(tab) = self.tabs.get_mut(&tab_name) else {
+            status_error!("Tab with name '{}' does not exist. Check your configuration.", tab_name);
+            return Ok(());
+        };
+
+        match tab.jump_to_song(&mut self.panes, &song, ctx)? {
+            SongJumpResult::Found => {
+                if tab_name != ctx.active_tab {
+                    self.change_tab(tab_name, ctx)?;
+                }
+                ctx.render()?;
+            }
+            SongJumpResult::NotFound => {
+                status_info!("Song is not in '{}'", tab_name);
+            }
+            SongJumpResult::PaneCannotShowSong => {
+                status_info!("No pane in '{}' can show the playing song", tab_name);
+            }
+        }
+        Ok(())
     }
 
     pub fn handle_insert_mode(

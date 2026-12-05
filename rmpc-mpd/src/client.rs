@@ -705,6 +705,10 @@ impl MpdClient for Client<'_> {
         self.send_list_playlist_info(playlist, range).and_then(|()| self.read_response())
     }
 
+    fn search_playlist(&mut self, name: &str, filter: &[Filter<'_>]) -> MpdResult<Vec<Song>> {
+        self.send_search_playlist(name, filter).and_then(|()| self.read_response())
+    }
+
     fn load_playlist(&mut self, name: &str, position: Option<QueuePosition>) -> MpdResult<()> {
         self.send_load_playlist(name, position).and_then(|()| self.read_ok())
     }

@@ -541,6 +541,9 @@ impl SearchPane {
                     modal!(ctx, modal);
                 }
                 CommonAction::DeleteFromPlaylist { .. } => {}
+                CommonAction::JumpToCurrent { .. } => {
+                    event.abandon();
+                }
             }
         }
 
@@ -907,6 +910,9 @@ impl SearchPane {
 
                     let modal = create_delete_modal(song_paths, confirmation, ctx)?;
                     modal!(ctx, modal);
+                }
+                CommonAction::JumpToCurrent { .. } => {
+                    event.abandon();
                 }
             }
         }

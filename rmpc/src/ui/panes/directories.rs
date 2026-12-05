@@ -9,17 +9,17 @@ use rmpc_mpd::{
     mpd_client::MpdClient,
 };
 
-use super::Pane;
+use super::{Pane, SongJumpResult};
 use crate::{
     MpdQueryResult,
-    config::{sort_mode::SortOptions, tabs::PaneType},
+    config::{Config, sort_mode::SortOptions, tabs::PaneType},
     ctx::Ctx,
     shared::{keys::ActionEvent, mouse_event::MouseEvent, mpd_client_ext::Enqueue},
     ui::{
         UiEvent,
         browser::BrowserPane,
         dir_or_song::{DirOrSong, LsInfoEntryExt as _},
-        dirstack::DirStack,
+        dirstack::{DirStack, Path},
         input::InputResultEvent,
         widgets::browser::{Browser, BrowserArea},
     },
@@ -50,18 +50,10 @@ impl Pane for DirectoriesPane {
 
     fn before_show(&mut self, ctx: &Ctx) -> Result<()> {
         if !self.initialized {
-            let sort = ctx.config.directories_sort.clone();
-            let playlist_display_mode = ctx.config.show_playlists_in_browser;
-            let hidden_dirs = ctx.config.directories_hidden_dirs.clone();
+            let config = ctx.config.clone();
             ctx.query().id(INIT).replace_id(INIT).target(PaneType::Directories).query(
                 move |client| {
-                    let result = client
-                        .lsinfo(None)?
-                        .into_iter()
-                        .filter_map(|v| v.into_dir_or_song(playlist_display_mode))
-                        .filter(|v| !v.is_hidden_dir(&hidden_dirs))
-                        .sorted_by(|a, b| a.with_custom_sort(&sort).cmp(&b.with_custom_sort(&sort)))
-                        .collect::<Vec<_>>();
+                    let result = list_dir(client, None, &config)?;
                     Ok(MpdQueryResult::DirOrSong { data: result, path: None })
                 },
             );
@@ -74,23 +66,14 @@ impl Pane for DirectoriesPane {
     fn on_event(&mut self, event: &mut UiEvent, _is_visible: bool, ctx: &Ctx) -> Result<()> {
         match event {
             UiEvent::Database => {
-                let sort = ctx.config.directories_sort.clone();
-                let playlist_display_mode = ctx.config.show_playlists_in_browser;
-                let hidden_dirs = ctx.config.directories_hidden_dirs.clone();
+                let config = ctx.config.clone();
                 ctx.query().id(INIT).replace_id(INIT).target(PaneType::Directories).query(
                     move |client| {
-                        let result = client
-                            .lsinfo(None)?
-                            .into_iter()
-                            .filter_map(|v| v.into_dir_or_song(playlist_display_mode))
-                            .filter(|v| !v.is_hidden_dir(&hidden_dirs))
-                            .sorted_by(|a, b| {
-                                a.with_custom_sort(&sort).cmp(&b.with_custom_sort(&sort))
-                            })
-                            .collect::<Vec<_>>();
+                        let result = list_dir(client, None, &config)?;
                         Ok(MpdQueryResult::DirOrSong { data: result, path: None })
                     },
                 );
+                self.initialized = true;
             }
             UiEvent::Reconnected => {
                 self.initialized = false;
@@ -116,6 +99,10 @@ impl Pane for DirectoriesPane {
         Ok(())
     }
 
+    fn jump_to_song(&mut self, song: &Song, ctx: &Ctx) -> Result<SongJumpResult> {
+        BrowserPane::jump_to_song(self, song, ctx)
+    }
+
     fn on_query_finished(
         &mut self,
         id: &'static str,
@@ -129,6 +116,9 @@ impl Pane for DirectoriesPane {
                     log::error!(path:?, current_path:? = self.stack().path(); "Cannot insert data because path is not provided");
                     return Ok(());
                 };
+                if self.stack.get(&path).is_some_and(|dir| !dir.items.is_empty()) {
+                    return Ok(());
+                }
 
                 self.stack_mut().insert(path, data);
                 self.fetch_data_internal(ctx)?;
@@ -188,10 +178,7 @@ impl BrowserPane<DirOrSong> for DirectoriesPane {
                 };
 
                 let is_playlist = *is_playlist;
-                let playlist_display_mode = ctx.config.show_playlists_in_browser;
-                let hidden_dirs = ctx.config.directories_hidden_dirs.clone();
-
-                let sort = ctx.config.directories_sort.clone();
+                let config = ctx.config.clone();
                 ctx.query()
                     .id(FETCH_DATA)
                     .replace_id("directories_data")
@@ -204,7 +191,7 @@ impl BrowserPane<DirOrSong> for DirectoriesPane {
                                 .map(DirOrSong::Song)
                                 .collect()
                         } else {
-                            match client.lsinfo(Some(&next_path.to_string())) {
+                            match list_dir(client, Some(&next_path.to_string()), &config) {
                                 Ok(val) => val,
                                 Err(err) => {
                                     log::error!(error:? = err; "Failed to get lsinfo for dir");
@@ -214,14 +201,6 @@ impl BrowserPane<DirOrSong> for DirectoriesPane {
                                     });
                                 }
                             }
-                            .0
-                            .into_iter()
-                            .filter_map(|v| v.into_dir_or_song(playlist_display_mode))
-                            .filter(|v| !v.is_hidden_dir(&hidden_dirs))
-                            .sorted_by(|a, b| {
-                                a.with_custom_sort(&sort).cmp(&b.with_custom_sort(&sort))
-                            })
-                            .collect()
                         };
 
                         Ok(MpdQueryResult::DirOrSong { data, path: Some(next_path) })
@@ -302,6 +281,67 @@ impl BrowserPane<DirOrSong> for DirectoriesPane {
             Ok(resolved)
         })
     }
+
+    fn get_song_path(&mut self, song: &Song, ctx: &Ctx) -> Result<Option<Path>> {
+        let mut path = Path::new();
+        let mut missing_levels = Vec::new();
+        for segment in song.file.split('/').dropping_back(1).chain([song.file.as_str()]) {
+            if !self.stack.get(&path).is_some_and(|dir| contains_item(&dir.items, segment)) {
+                missing_levels.push((path.clone(), segment.to_owned()));
+            }
+            path.push(segment);
+        }
+
+        if missing_levels.is_empty() {
+            return Ok(Some(path));
+        }
+
+        let config = ctx.config.clone();
+        let fetched = ctx.query_sync(move |client| {
+            let mut fetched = Vec::with_capacity(missing_levels.len());
+            for (level, segment) in missing_levels {
+                let items = list_dir(client, Some(&level.to_string()), &config)?;
+                if !contains_item(&items, &segment) {
+                    return Ok(None);
+                }
+                fetched.push((level, items));
+            }
+            Ok(Some(fetched))
+        })?;
+        let Some(fetched) = fetched else {
+            return Ok(None);
+        };
+
+        for (level, items) in fetched {
+            self.stack.insert(level, items);
+        }
+        self.initialized = true;
+
+        Ok(Some(path))
+    }
+}
+
+fn list_dir(
+    client: &mut Client<'_>,
+    path: Option<&str>,
+    config: &Config,
+) -> Result<Vec<DirOrSong>> {
+    let sort = &config.directories_sort;
+    Ok(client
+        .lsinfo(path)?
+        .into_iter()
+        .filter_map(|v| v.into_dir_or_song(config.show_playlists_in_browser))
+        .filter(|v| !v.is_hidden_dir(&config.directories_hidden_dirs))
+        .sorted_by(|a, b| a.with_custom_sort(sort).cmp(&b.with_custom_sort(sort)))
+        .collect())
+}
+
+fn contains_item(items: &[DirOrSong], path: &str) -> bool {
+    items.iter().any(|item| match item {
+        DirOrSong::Dir { name, playlist: false, .. } => name == path,
+        DirOrSong::Dir { playlist: true, .. } => false,
+        DirOrSong::Song(song) => song.file == path,
+    })
 }
 
 // Expand a directory the way the pane shows it: sort each level on its own and

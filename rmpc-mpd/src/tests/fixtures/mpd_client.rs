@@ -548,6 +548,15 @@ impl MpdClient for TestMpdClient {
         )
     }
 
+    fn search_playlist(&mut self, name: &str, filter: &[Filter<'_>]) -> MpdResult<Vec<Song>> {
+        let matching = self.find(filter)?;
+        Ok(self
+            .list_playlist_info(name, None)?
+            .into_iter()
+            .filter(|song| matching.iter().any(|m| m.file == song.file))
+            .collect())
+    }
+
     fn load_playlist(&mut self, _name: &str, _position: Option<QueuePosition>) -> MpdResult<()> {
         todo!("Not yet implemented")
     }

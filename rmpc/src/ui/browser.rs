@@ -33,7 +33,7 @@ use crate::{
         mpd_query::EXTERNAL_COMMAND,
     },
     ui::{
-        dirstack::{DirStack, DirStackItem, WalkDirStackItem},
+        dirstack::{DirStack, DirStackItem, Path, WalkDirStackItem},
         input::InputResultEvent,
         modals::{
             confirm_modal::{Action, ConfirmModal},
@@ -50,7 +50,7 @@ use crate::{
             },
             select_modal::SelectModal,
         },
-        panes::Pane,
+        panes::{Pane, SongJumpResult},
         widgets::browser::BrowserArea,
     },
 };
@@ -68,6 +68,25 @@ where
 {
     fn stack(&self) -> &DirStack<T, ListState>;
     fn stack_mut(&mut self) -> &mut DirStack<T, ListState>;
+
+    fn get_song_path(&mut self, song: &Song, ctx: &Ctx) -> Result<Option<Path>> {
+        Ok(None)
+    }
+
+    fn jump_to_song(&mut self, song: &Song, ctx: &Ctx) -> Result<SongJumpResult> {
+        let found = self.get_song_path(song, ctx)?.is_some_and(|path| {
+            let stack = self.stack_mut();
+            let already_selected = stack
+                .current()
+                .selected()
+                .is_some_and(|item| stack.path().join(item.as_path()) == path);
+            let scrolloff = if already_selected { usize::MAX } else { ctx.config.scrolloff };
+            stack.select_path(&path, scrolloff)
+        });
+        self.fetch_data_internal(ctx)?;
+        Ok(if found { SongJumpResult::Found } else { SongJumpResult::NotFound })
+    }
+
     fn browser_areas(&self) -> EnumMap<BrowserArea, Rect>;
     fn scrollbar_area(&self) -> Option<Rect> {
         let areas = self.browser_areas();
@@ -791,6 +810,9 @@ where
 
                 let modal = create_delete_modal(song_paths, confirmation, ctx)?;
                 modal!(ctx, modal);
+            }
+            CommonAction::JumpToCurrent { .. } => {
+                event.abandon();
             }
         }
 
