@@ -11,6 +11,7 @@
 ---@field delete fun(path: string): (boolean, string|nil)
 ---@field remove_dir fun(path: string): (boolean, string|nil)
 ---@field remove_dir_all fun(path: string): (boolean, string|nil)
+---@field list_dir fun(path: string): (string[]|nil, string|nil)
 
 ---@class _G
 ---@field fs Fs

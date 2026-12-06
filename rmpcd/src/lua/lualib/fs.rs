@@ -106,6 +106,15 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
         }
     })?;
 
+    let list_dir =
+        lua.create_async_function(async |lua, path: String| match entry_names(&path).await {
+            Ok(names) => names.into_lua_multi(&lua),
+            Err(err) => {
+                error!(err = ?err, path, "Failed to list directory");
+                (Value::Nil, err.to_string()).into_lua_multi(&lua)
+            }
+        })?;
+
     tbl.raw_set("exists", exists)?;
     tbl.raw_set("create_dir_all", create_dir_all)?;
     tbl.raw_set("create_dir", create_dir)?;
@@ -116,6 +125,16 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
     tbl.raw_set("delete", delete)?;
     tbl.raw_set("remove_dir", remove_dir)?;
     tbl.raw_set("remove_dir_all", remove_dir_all)?;
+    tbl.raw_set("list_dir", list_dir)?;
 
     Ok(tbl)
+}
+
+async fn entry_names(path: &str) -> std::io::Result<Vec<String>> {
+    let mut entries = tokio::fs::read_dir(path).await?;
+    let mut names = Vec::new();
+    while let Some(entry) = entries.next_entry().await? {
+        names.push(entry.file_name().to_string_lossy().into_owned());
+    }
+    Ok(names)
 }
