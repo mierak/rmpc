@@ -555,7 +555,15 @@ impl Pane for QueuePane {
                 self.recalculate_album_indices();
             }
             UiEvent::QueueChanged => {
+                let marked_ids: HashSet<u32> =
+                    self.queue.marked_items().map(|song| song.id).collect();
                 self.queue.items.clone_from(&ctx.queue);
+                *self.queue.marked_mut() = self
+                    .queue
+                    .items
+                    .iter()
+                    .positions(|song| marked_ids.contains(&song.id))
+                    .collect();
                 self.recalculate_album_indices();
             }
             UiEvent::SongChanged => {
@@ -579,6 +587,7 @@ impl Pane for QueuePane {
                 }
             }
             UiEvent::Reconnected => {
+                self.queue.unmark_all();
                 self.before_show(ctx)?;
                 self.recalculate_album_indices();
             }
