@@ -1,6 +1,6 @@
 [package]
 name = "rmpc"
-version = "0.11.0"
+version = "0.12.0"
 description = "A beautiful and configurable TUI client for MPD"
 readme = "README.md"
 edition.workspace = true

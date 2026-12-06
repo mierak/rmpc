@@ -6,6 +6,14 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [0.12.0] - 2026-12-06
+
+### Added
+
 - `JumpToCurrent()` navigation action to select the currently playing song in the Queue and browser
   panes
 - `preserve_order` option to `AddOptions`. Setting it to `false` makes adding of songs much faster
@@ -36,13 +44,13 @@ All notable changes to this project will be documented in this file.
 - Added `queue_disable_current_item_style_timeout_ms`
 - `album_sort_by` now sorts by `Date` first and `Name` second if `Date` is configured
 - Added additional styling properties for symbols: `marker_style`, `marker_current_style`,
-  `song_current_style`, `dir_current_style`, `playlist_current_style`,`marker_highlighted_style`,
+  `song_current_style`, `dir_current_style`, `playlist_current_style`, `marker_highlighted_style`,
   `song_highlighted_style`, `dir_highlighted_style` and `playlist_highlighted_style`
 - Added alignment config to lyrics
 - Song info modal now respects `duration_format`
 - Add `-v`/`--version` args to cli
 - `SelectAlbum` queue keybind
-- More felixbility to `Browser` panes. They can now be configured to any arbitrary levels of nesting
+- More flexibility to `Browser` panes. They can now be configured to any arbitrary levels of nesting
   instead of hardcoded `["root_tag", "album"]`
 - Added `Sticker` browser pane showing songs that have the selected sticker. The sticker needs to be
   tracked externally by for example [rmpcd plugin](https://github.com/rmpc-org/rmpcd-lastplayed).
@@ -58,7 +66,7 @@ All notable changes to this project will be documented in this file.
 - **Breaking** `config.artists` is now ignored in the `Browser` panes. Use the configuration in the
   `Browser` pane directly to replicate the old behavior.
 - **Breaking** `separator` has been removed from `Browser` pane configuration. This feature should
-  not be needed since MPD and rmpc both support multiple values for a single tag. Tag you files
+  not be needed since MPD and rmpc both support multiple values for a single tag. Tag your files
   properly and there should be no need for this feature.
 - Improved error message when invalid `default_album_art_path` path is provided
 - Environment variables are now resolved when parsing paths in the config file or theme
@@ -95,7 +103,7 @@ All notable changes to this project will be documented in this file.
 - Attempt to fix sync issues with cava visualiser
 - `preview_metadata_group_style` not being applied in the search pane
 - modals ignoring `text_color`
-- Fixed potential panic in sorting when mixixng numerical and non numerical values for some song
+- Fixed potential panic in sorting when mixing numerical and non numerical values for some song
   properties
 - password and address override parameter not working for rmpc's CLI
 - Config hot reload ignoring disable flag
@@ -109,13 +117,13 @@ All notable changes to this project will be documented in this file.
   when using `Reversed`
 - The queue should not leave empty space in the table anymore
 - rmpc will now handle focused events and attempt to resize the TUI if needed
-- Loading a playlist when with missing songs will now load the existing songs instead of nothing
-- The borders of browser panes are nolonger affected by the scrollbar track being set
+- Loading a playlist with missing songs will now load the existing songs instead of nothing
+- The borders of browser panes are no longer affected by the scrollbar track being set
 - Adding a directory to the queue now orders its songs by `directories_sort` instead of relying on
   MPD's default order
-- `addyt` sometimes failing when files with identical file name already exists it the dir
+- `addyt` sometimes failing when files with identical file name already exist in the dir
 - Sixel image disappearing when switching tmux panes
-- Improve responsivness when cava cava is starting/quitting, especially when reloading config
+- Improve responsiveness when cava is starting/quitting, especially when reloading config
 - MPD's error no longer parsing command index into u8 which has insufficient space
 - AlbumArt no longer double rendering on config reload
 - Improve rendering performance of the Queue pane
@@ -696,8 +704,9 @@ All notable changes to this project will be documented in this file.
 
 ## [0.1.0] - 2024-06-21
 
-[unreleased]: https://github.com/mierak/rmpc/compare/v0.11.0...HEAD
-[0.10.0]: https://github.com/mierak/rmpc/compare/v0.10.0...v0.11.0
+[unreleased]: https://github.com/mierak/rmpc/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/mierak/rmpc/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/mierak/rmpc/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/mierak/rmpc/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/mierak/rmpc/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/mierak/rmpc/compare/v0.7.0...v0.8.0
