@@ -103,6 +103,7 @@ where
 
                 result
             } else if state.current().selected().is_some() {
+                let next_len = state.next_dir_items().map_or(0, Vec::len);
                 let items = state.next_dir_items().map_or(Vec::new(), |p| {
                     p.iter()
                         .take(self.areas[BrowserArea::Preview].height as usize)
@@ -110,8 +111,7 @@ where
                         .collect_vec()
                 });
                 if let Some(next) = state.next_mut() {
-                    next.state
-                        .set_content_and_viewport_len(items.len(), previous_area.height.into());
+                    next.state.set_content_and_viewport_len(next_len, previous_area.height.into());
                 }
                 items
             } else {

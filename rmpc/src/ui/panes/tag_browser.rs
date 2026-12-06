@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use anyhow::{Context, Result};
 use enum_map::EnumMap;
 use itertools::Itertools;
@@ -105,6 +107,27 @@ impl TagBrowserPane {
             Some(sort_tags) => sort_tags.iter().flat_map(|tag| tag.clone()).collect_vec(),
             None => vec![],
         };
+        let tag_key = |prop: &SongProperty| Tag::try_from(prop.clone()).ok().map(|t| t.to_string());
+        let sort_song = |song: &Song| {
+            let mut sort_song = song.clone();
+            for sort_tags in tag.sort_by.iter().flatten() {
+                let Some((first, fallbacks)) = sort_tags.split_first() else {
+                    continue;
+                };
+                let Some(first_key) = tag_key(first) else {
+                    continue;
+                };
+                if song.metadata.contains_key(&first_key) {
+                    continue;
+                }
+                let fallback_value =
+                    fallbacks.iter().filter_map(tag_key).find_map(|key| song.metadata.get(&key));
+                if let Some(value) = fallback_value {
+                    sort_song.metadata.insert(first_key, value.clone());
+                }
+            }
+            sort_song
+        };
         let opts = SortOptions {
             mode: SortMode::Format(props),
             group_by_type: ctx.config.directories_sort.group_by_type,
@@ -117,12 +140,12 @@ impl TagBrowserPane {
             .into_iter()
             .map(|(tags, songs)| {
                 let display_name = DirStackItem::format(&songs[0], &tag.format, "", ctx);
-                SongGroup { id: id::new().to_string(), tags, display_name, songs }
+                let sort_song = tag.sort_by.is_some().then(|| sort_song(&songs[0]));
+                (sort_song, SongGroup { id: id::new().to_string(), tags, display_name, songs })
             })
-            .sorted_by(|a, b| {
-                //
-                match &tag.sort_by {
-                    Some(_) => {
+            .sorted_by(|(a_sort_song, a), (b_sort_song, b)| {
+                match (a_sort_song, b_sort_song) {
+                    (Some(a_sort_song), Some(b_sort_song)) => {
                         // Pick tags from the first song in the group. This is
                         // not a perfect solution in
                         // case there are songs with different
@@ -131,11 +154,14 @@ impl TagBrowserPane {
                         // should work well in most
                         // cases. Only time this is an issue is when
                         // sort tags are not a subset of the grouping tags.
-                        a.songs[0].with_custom_sort(&opts).cmp(&b.songs[0].with_custom_sort(&opts))
+                        a_sort_song
+                            .with_custom_sort(&opts)
+                            .cmp(&b_sort_song.with_custom_sort(&opts))
                     }
-                    None => StringCompare::from(&opts).compare(&a.display_name, &b.display_name),
+                    _ => StringCompare::from(&opts).compare(&a.display_name, &b.display_name),
                 }
             })
+            .map(|(_, group)| group)
             .collect()
     }
 
@@ -216,23 +242,25 @@ impl TagBrowserPane {
         Self::insert_level(&mut self.stack, root_value.into(), data, &self.tags[1..], ctx);
     }
 
+    fn stub_song(tags: impl IntoIterator<Item = (String, String)>) -> Song {
+        Song {
+            id: 0,
+            file: String::new(),
+            duration: None,
+            last_modified: jiff::Timestamp::now(),
+            added: None,
+            metadata: tags
+                .into_iter()
+                .filter(|(_, v)| !v.is_empty())
+                .map(|(k, v)| (k, MetadataTag::Single(v)))
+                .collect(),
+        }
+    }
+
     fn process_grouped_list(&mut self, data: MpdGroupedList, ctx: &Ctx) {
-        let stub_songs: Vec<Song> = data
-            .0
-            .into_iter()
-            .map(|record| Song {
-                id: 0,
-                file: String::new(),
-                duration: None,
-                last_modified: jiff::Timestamp::now(),
-                added: None,
-                metadata: record
-                    .into_iter()
-                    .filter(|(_, v)| !v.is_empty())
-                    .map(|(k, v)| (k, MetadataTag::Single(v)))
-                    .collect(),
-            })
-            .collect();
+        let tag_keys: HashSet<String> =
+            data.0.iter().flat_map(|record| record.keys().cloned()).collect();
+        let stub_songs: Vec<Song> = data.0.into_iter().map(Self::stub_song).collect();
 
         let groups = Self::group_songs_by_tag(stub_songs, &self.tags[0], ctx);
 
@@ -240,11 +268,14 @@ impl TagBrowserPane {
             groups
                 .into_iter()
                 .map(|mut group| {
-                    let metadata = group.songs[0]
+                    let mut metadata: HashMap<String, String> = group.songs[0]
                         .metadata
                         .iter_mut()
                         .map(|(k, v)| (k.clone(), v.first().to_string()))
                         .collect();
+                    for key in &tag_keys {
+                        metadata.entry(key.clone()).or_default();
+                    }
                     DirOrSong::name_display_name_with_metadata(
                         group.id,
                         group.display_name,
@@ -257,11 +288,23 @@ impl TagBrowserPane {
 
     fn process_tag_list(&mut self, data: Vec<String>, ctx: &Ctx) {
         let sort_opts = ctx.config.browser_song_sort.as_ref();
+        let level = &self.tags[0];
+        let tag_key = Tag::try_from(level.group_by[0][0].clone()).map(|tag| tag.to_string());
 
         let data = data
             .into_iter()
             .sorted_by(|a, b| StringCompare::from(sort_opts).compare(a, b))
-            .map(DirOrSong::name_only)
+            .map(|value| match &tag_key {
+                Ok(key) if !level.format.is_empty() => {
+                    let song = Self::stub_song([
+                        (key.clone(), value.clone()),
+                        (key.to_lowercase(), value.clone()),
+                    ]);
+                    let display_name = DirStackItem::format(&song, &level.format, "", ctx);
+                    DirOrSong::name_display_name_only(value, display_name)
+                }
+                _ => DirOrSong::name_only(value),
+            })
             .collect_vec();
 
         self.stack = DirStack::new(data);
@@ -555,9 +598,14 @@ impl BrowserPane<DirOrSong> for TagBrowserPane {
                 for group in &mut groups {
                     group.retain(|_, value| !value.is_empty());
                 }
-                root_items.iter().find(
-                    |item| matches!(item, DirOrSong::Dir { metadata, .. } if groups.contains(metadata)),
-                )
+                root_items.iter().find(|item| match item {
+                    DirOrSong::Dir { metadata, .. } => {
+                        let mut metadata = metadata.clone();
+                        metadata.retain(|_, value| !value.is_empty());
+                        groups.contains(&metadata)
+                    }
+                    DirOrSong::Song(_) => false,
+                })
             }
             _ => None,
         };
@@ -596,7 +644,7 @@ mod tests {
     use crate::{
         config::{
             Config,
-            tabs::CollapseLevel,
+            tabs::{CollapseLevel, PaneTypeFile},
             theme::properties::{Property, PropertyKindOrText, SongProperty},
         },
         tests::fixtures::{config, ctx},
@@ -659,10 +707,28 @@ mod tests {
         }
     }
 
+    fn song_with(tags: &[(&str, &str)]) -> Song {
+        Song {
+            id: 0,
+            file: format!("{tags:?}"),
+            duration: None,
+            metadata: tags
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string().into()))
+                .collect(),
+            last_modified: jiff::Timestamp::now(),
+            added: None,
+        }
+    }
+
     fn pane_albums(pane: &TagBrowserPane) -> Vec<String> {
+        dir_names(pane, &"artist".into())
+    }
+
+    fn dir_names(pane: &TagBrowserPane, path: &Path) -> Vec<String> {
         pane.stack
-            .get(&"artist".into())
-            .expect("expected artist dir to exist")
+            .get(path)
+            .expect("expected dir to exist")
             .items
             .iter()
             .map(|item| match item {
@@ -774,25 +840,95 @@ mod tests {
             .expect("expected to find album_a dir")
     }
 
-    /// Mirrors the levels the `Browser(root_tag: ...)` config shorthand builds
-    /// in `tabs.rs`: a second (album) level grouped by `[Album, date]`. The
-    /// album level must render real album titles, not empty display names
-    /// (which would show as "Untitled").
+    /// Uses the levels the `Browser(root_tag: ...)` config shorthand builds in
+    /// `tabs.rs`: albums are split by date and shown as `(date) album`.
     #[rstest]
     fn root_tag_shorthand_album_level_shows_titles(mut ctx: Ctx, config: Config) {
         ctx.config = std::sync::Arc::new(config);
-        let album_level = BrowserTagConfig {
-            group_by: vec![vec![SongProperty::Album, SongProperty::Other("date".to_string())]],
+        let shorthand = PaneTypeFile::Browser {
+            root_tag: Some("artist".to_string()),
+            separator: None,
+            levels: Vec::new(),
+        };
+        let Ok(PaneType::Browser { levels }) = PaneType::try_from(shorthand) else {
+            panic!("expected the shorthand to convert into a browser pane");
+        };
+        let mut pane = TagBrowserPane::new(levels, PaneType::Artists, &ctx);
+
+        pane.process_songs(
+            "artist".to_string(),
+            vec![song("album_a", "2020"), song("album_a", "2021"), song("album_b", "2021")],
+            &ctx,
+        );
+
+        assert_eq!(pane_albums(&pane), vec!["(2020) album_a", "(2021) album_a", "(2021) album_b"]);
+    }
+
+    fn text(value: &str) -> Property<SongProperty> {
+        Property { kind: PropertyKindOrText::Text(value.to_string()), style: None, default: None }
+    }
+
+    fn prop_or(prop: SongProperty, default: Property<SongProperty>) -> Property<SongProperty> {
+        Property {
+            kind: PropertyKindOrText::Property(prop),
+            style: None,
+            default: Some(Box::new(default)),
+        }
+    }
+
+    #[rstest]
+    fn single_tag_root_level_uses_its_format(mut ctx: Ctx, config: Config) {
+        ctx.config = std::sync::Arc::new(config);
+        let artist = SongProperty::Other("artist".to_string());
+        let root_level = BrowserTagConfig {
+            group_by: vec![vec![artist.clone()]],
             sort_by: None,
-            format: vec![Property {
-                kind: PropertyKindOrText::Property(SongProperty::Album),
+            format: vec![text("artist: "), prop_or(artist, text("<no artist>"))],
+            skip: CollapseLevel::default(),
+        };
+        let mut pane = TagBrowserPane::new(vec![root_level], PaneType::Artists, &ctx);
+
+        pane.process_tag_list(vec!["artist_a".to_string(), String::new()], &ctx);
+
+        assert_eq!(dir_names(&pane, &Path::new()), vec!["artist: <no artist>", "artist: artist_a"]);
+    }
+
+    #[rstest]
+    fn sort_by_falls_back_to_later_tags_like_group_by(mut ctx: Ctx, config: Config) {
+        ctx.config = std::sync::Arc::new(config);
+        let albumartist_or_artist = vec![SongProperty::AlbumArtist, SongProperty::Artist];
+        let artist_level = BrowserTagConfig {
+            group_by: vec![albumartist_or_artist.clone()],
+            sort_by: Some(vec![albumartist_or_artist]),
+            format: vec![prop_or(SongProperty::AlbumArtist, Property {
+                kind: PropertyKindOrText::Property(SongProperty::Artist),
                 style: None,
-                default: Some(Box::new(Property {
-                    kind: PropertyKindOrText::Text("<no album>".to_string()),
-                    style: None,
-                    default: None,
-                })),
-            }],
+                default: None,
+            })],
+            skip: CollapseLevel::default(),
+        };
+        let mut pane =
+            TagBrowserPane::new(vec![tag("artist"), artist_level], PaneType::Artists, &ctx);
+
+        pane.process_songs(
+            "artist".to_string(),
+            vec![
+                song_with(&[("albumartist", "artist_b"), ("artist", "artist_b")]),
+                song_with(&[("artist", "artist_a")]),
+            ],
+            &ctx,
+        );
+
+        assert_eq!(pane_albums(&pane), vec!["artist_a", "artist_b"]);
+    }
+
+    #[rstest]
+    fn sort_by_later_tags_still_break_ties_when_first_tag_is_present(mut ctx: Ctx, config: Config) {
+        ctx.config = std::sync::Arc::new(config);
+        let album_level = BrowserTagConfig {
+            group_by: vec![vec![SongProperty::Album]],
+            sort_by: Some(vec![vec![SongProperty::Other("date".to_string()), SongProperty::Album]]),
+            format: vec![prop_or(SongProperty::Album, text("?"))],
             skip: CollapseLevel::default(),
         };
         let mut pane =
@@ -800,11 +936,88 @@ mod tests {
 
         pane.process_songs(
             "artist".to_string(),
-            vec![song("album_a", "2020"), song("album_b", "2021")],
+            vec![
+                song("album_d", "2020"),
+                song("album_b", "2020"),
+                song("album_e", "2020"),
+                song("album_a", "2020"),
+                song("album_c", "2020"),
+            ],
             &ctx,
         );
 
-        assert_eq!(pane_albums(&pane), vec!["album_a", "album_b"]);
+        assert_eq!(pane_albums(&pane), vec!["album_a", "album_b", "album_c", "album_d", "album_e"]);
+    }
+
+    #[rstest]
+    fn single_tag_root_format_matches_tag_regardless_of_case(mut ctx: Ctx, config: Config) {
+        ctx.config = std::sync::Arc::new(config);
+        let root_level = BrowserTagConfig {
+            group_by: vec![vec![SongProperty::Other("AlbumArtist".to_string())]],
+            sort_by: None,
+            format: vec![prop_or(SongProperty::AlbumArtist, text("?"))],
+            skip: CollapseLevel::default(),
+        };
+        let mut pane = TagBrowserPane::new(vec![root_level], PaneType::Artists, &ctx);
+
+        pane.process_tag_list(vec!["artist_a".to_string()], &ctx);
+
+        assert_eq!(dir_names(&pane, &Path::new()), vec!["artist_a"]);
+    }
+
+    #[rstest]
+    fn grouped_root_filters_on_missing_tags(mut ctx: Ctx, config: Config) {
+        ctx.config = std::sync::Arc::new(config);
+        let root_level = BrowserTagConfig {
+            group_by: vec![vec![SongProperty::AlbumArtist], vec![SongProperty::Album]],
+            sort_by: None,
+            format: vec![
+                prop_or(SongProperty::AlbumArtist, text("?")),
+                text(" / "),
+                prop_or(SongProperty::Album, text("?")),
+            ],
+            skip: CollapseLevel::default(),
+        };
+        let mut pane = TagBrowserPane::new(vec![root_level], PaneType::Artists, &ctx);
+        let record = |albumartist: &str, album: &str| {
+            HashMap::from([
+                ("albumartist".to_string(), albumartist.to_string()),
+                ("album".to_string(), album.to_string()),
+            ])
+        };
+
+        pane.process_grouped_list(
+            MpdGroupedList(vec![
+                record("artist_a", "album_a"),
+                record("artist_a", ""),
+                record("", ""),
+            ]),
+            &ctx,
+        );
+
+        let filter_of = |display: &str| {
+            let item = pane
+                .stack
+                .get(&Path::new())
+                .and_then(|root| {
+                    root.items.iter().find(|item| {
+                        matches!(item, DirOrSong::Dir { display_name: Some(name), .. } if name == display)
+                    })
+                })
+                .expect("expected the root item to exist");
+            pane.root_item_filter(item)
+                .expect("expected a filter")
+                .into_iter()
+                .map(|(tag, _, value)| (tag.to_string(), value))
+                .sorted()
+                .collect_vec()
+        };
+        let pair = |tag: &str, value: &str| (tag.to_string(), value.to_string());
+        assert_eq!(filter_of("artist_a / ?"), vec![
+            pair("album", ""),
+            pair("albumartist", "artist_a")
+        ]);
+        assert_eq!(filter_of("? / ?"), vec![pair("album", ""), pair("albumartist", "")]);
     }
 
     #[rstest]

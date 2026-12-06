@@ -257,23 +257,20 @@ impl BrowserPane<DirOrSong> for DirectoriesPane {
             return Ok(items);
         }
 
-        let sort = ctx.config.directories_sort.clone();
-        let playlist_mode = ctx.config.show_playlists_in_browser;
+        let config = ctx.config.clone();
         ctx.query_sync(move |client| {
-            let mut list_dir = |path: &str| -> Result<Vec<DirOrSong>> {
-                Ok(client
-                    .lsinfo(Some(path))?
-                    .0
-                    .into_iter()
-                    .filter_map(|entry| entry.into_dir_or_song(playlist_mode))
-                    .collect())
-            };
+            let mut list = |path: &str| list_dir(client, Some(path), &config);
 
             let mut resolved = Vec::with_capacity(items.len());
             for item in items {
                 match item {
                     Enqueue::Directory { path } => {
-                        resolve_directory(&path, &sort, &mut list_dir, &mut resolved)?;
+                        resolve_directory(
+                            &path,
+                            &config.directories_sort,
+                            &mut list,
+                            &mut resolved,
+                        )?;
                     }
                     other => resolved.push(other),
                 }
