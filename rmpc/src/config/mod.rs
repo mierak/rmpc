@@ -457,10 +457,7 @@ mod tests {
     #[cfg(debug_assertions)]
     fn example_config_equals_default() {
         let config = ConfigFile::default();
-        let mut path = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
-            .parent()
-            .unwrap()
-            .to_owned();
+        let mut path = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
         path.push("assets");
         path.push("example_config.ron");
 
@@ -474,10 +471,7 @@ mod tests {
     #[cfg(not(debug_assertions))]
     fn example_config_equals_default() {
         let config = ConfigFile::default();
-        let mut path = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
-            .parent()
-            .unwrap()
-            .to_owned();
+        let mut path = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
         path.push("assets");
         path.push("example_config.ron");
 
@@ -489,10 +483,7 @@ mod tests {
     #[test]
     fn example_theme_equals_default() {
         let theme = UiConfigFile::default();
-        let mut path = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
-            .parent()
-            .unwrap()
-            .to_owned();
+        let mut path = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
         path.push("assets");
         path.push("example_theme.ron");
 

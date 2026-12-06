@@ -161,7 +161,7 @@ fn run_init() -> Result<()> {
         std::process::exit(1);
     }
 
-    let default_config = include_str!("../../assets/rmpcd/example_init.lua");
+    let default_config = include_str!("../assets/example_init.lua");
     std::fs::write(&init_lua_path, default_config).with_context(|| {
         format!("Failed to write default config to '{}'", init_lua_path.display())
     })?;

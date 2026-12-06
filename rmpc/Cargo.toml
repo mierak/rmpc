@@ -13,8 +13,8 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-rmpc-mpd = { path = "../rmpc-mpd" }
-rmpc-shared = { path = "../rmpc-shared" }
+rmpc-mpd = { workspace = true }
+rmpc-shared = { workspace = true }
 ansi_colours = { workspace = true }
 anyhow = { workspace = true }
 base64 = { workspace = true }
@@ -59,10 +59,10 @@ winnow = { workspace = true }
 [dev-dependencies]
 rstest = { workspace = true }
 test-case = { workspace = true }
-rmpc-shared = { path = "../rmpc-shared", features = ["test-impl"] }
+rmpc-shared = { workspace = true, features = ["test-impl"] }
 
 [build-dependencies]
-rmpc-mpd = { path = "../rmpc-mpd" }
+rmpc-mpd = { workspace = true }
 clap = { workspace = true }
 strum = { workspace = true }
 serde = { workspace = true }
