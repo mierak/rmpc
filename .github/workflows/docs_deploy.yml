@@ -6,7 +6,8 @@ on:
   push:
     branches: [master]
     paths:
-      - "assets/**"
+      - "rmpc/assets/**"
+      - "rmpcd/assets/**"
       - "CHANGELOG.md"
       - "CONTRIBUTING.md"
   workflow_dispatch:

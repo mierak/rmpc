@@ -1,6 +1,6 @@
 /target
 **.ron
-!assets/**.ron
+!rmpc/assets/**.ron
 # Nix
 /.direnv
 result

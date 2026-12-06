@@ -1,6 +1,7 @@
 [package]
 name = "rmpc-mpd"
-version = "0.11.0"
+version = "0.0.1"
+description = "MPD client library used by rmpc and rmpcd"
 edition.workspace = true
 license.workspace = true
 homepage.workspace = true
@@ -8,7 +9,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-rmpc-shared = { path = "../rmpc-shared" }
+rmpc-shared = { workspace = true }
 anyhow = { workspace = true }
 jiff = { workspace = true }
 derive_more = { workspace = true }
@@ -21,7 +22,7 @@ socket2 = { workspace = true }
 strum = { workspace = true }
 
 [dev-dependencies]
-rmpc-shared = { path = "../rmpc-shared", features = ["test-impl"] }
+rmpc-shared = { workspace = true, features = ["test-impl"] }
 rstest = "0.26.1"
 test-case = "3.3.1"
 

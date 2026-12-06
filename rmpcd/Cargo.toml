@@ -1,6 +1,7 @@
 [package]
 name = "rmpcd"
 version = "0.1.0"
+description = "Pluggable MPD client designed to serve as a companion to rmpc"
 edition.workspace = true
 license.workspace = true
 homepage.workspace = true
@@ -8,8 +9,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-rmpc-mpd = { path = "../rmpc-mpd" }
-rmpc-shared = { path = "../rmpc-shared" }
+rmpc-mpd = { workspace = true }
+rmpc-shared = { workspace = true }
 anyhow = { workspace = true }
 bitflags = { workspace = true }
 bon = { workspace = true }
@@ -42,7 +43,7 @@ zbus = { workspace = true }
 walkdir = { workspace = true }
 
 [dev-dependencies]
-rmpc-shared = { path = "../rmpc-shared", features = ["test-impl"] }
+rmpc-shared = { workspace = true, features = ["test-impl"] }
 
 [lints]
 workspace = true

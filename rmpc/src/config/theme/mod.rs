@@ -43,7 +43,7 @@ use super::{
     tabs::{PaneConversionError, PaneOrSplitFile, SizedPaneOrSplit},
 };
 
-const DEFAULT_ART: &[u8; 58599] = include_bytes!("../../../../assets/default.jpg");
+const DEFAULT_ART: &[u8; 58599] = include_bytes!("../../../assets/default.jpg");
 
 #[derive(derive_more::Debug, Clone)]
 pub struct UiConfig {

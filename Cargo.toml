@@ -11,7 +11,10 @@ repository = "https://github.com/mierak/rmpc"
 rust-version = "1.97.1"
 
 [workspace.dependencies]
-clap = { version = "4.5.56", features = ["derive", "cargo", "string" ] }
+rmpc-mpd = { path = "rmpc-mpd", version = "0.0.1" }
+rmpc-shared = { path = "rmpc-shared", version = "0.0.1" }
+
+clap ={ version = "4.5.56", features = ["derive", "cargo", "string" ] }
 strum = { version = "0.27.2", features = ["derive"] }
 serde = { version = "1.0.228", features = ["derive"] }
 log = { version = "0.4.29", features = ["kv"] }
