@@ -30,6 +30,17 @@
 ---@field get_song fun(uri: string): (Song|nil, nil|string)
 ---@field get_song_by_id fun(id: number): (QueuedSong|nil, nil|string)
 ---@field get_current_song fun(): (QueuedSong|nil, nil|string)
+---@field get_queue fun(): (QueuedSong[]|nil, nil|string)
+---@field list_playlists fun(): (Playlist[]|nil, nil|string)
+---@field list_playlist fun(name: string): (string[]|nil, nil|string)
+---@field save_queue_as_playlist fun(name: string, mode?: SaveMode): (boolean, string|nil)
+---@field delete_playlist fun(name: string): (boolean, string|nil)
+
+---@class Playlist
+---@field name string Stored playlist name
+---@field last_modified string Last modification time, ISO 8601
+
+---@alias SaveMode "create" | "append" | "replace"
 
 ---@alias ValueChange string e.g. "+5", "-10", "50"
 

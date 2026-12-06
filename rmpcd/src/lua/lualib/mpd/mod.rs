@@ -14,6 +14,7 @@ use crate::{
 
 mod c2c;
 mod playback;
+mod playlists;
 mod sticker;
 pub mod types;
 
@@ -23,6 +24,7 @@ pub fn create(lua: &Lua, client: &Arc<AsyncClient>) -> Result<Table> {
     sticker::init(lua, &mpd, client)?;
     playback::init(lua, &mpd, client)?;
     c2c::init(lua, &mpd, client)?;
+    playlists::init(lua, &mpd, client)?;
 
     let c = Arc::clone(client);
     let get_status = lua.create_async_function(move |lua, ()| {
@@ -108,12 +110,32 @@ pub fn create(lua: &Lua, client: &Arc<AsyncClient>) -> Result<Table> {
         }
     })?;
 
+    let c = Arc::clone(client);
+    let get_queue = lua.create_async_function(move |lua, ()| {
+        let client = Arc::clone(&c);
+        async move {
+            match client.run(move |c| c.playlist_info()).await {
+                Ok(songs) => songs
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(Song::from)
+                    .collect::<Vec<_>>()
+                    .into_lua_multi(&lua),
+                Err(err) => {
+                    tracing::error!(err = ?err, "Failed to get queue");
+                    (Value::Nil, Some(err.to_string())).into_lua_multi(&lua)
+                }
+            }
+        }
+    })?;
+
     mpd.raw_set("get_status", get_status)?;
     mpd.raw_set("album_art", album_art)?;
     mpd.raw_set("read_picture", read_picture)?;
     mpd.raw_set("get_song", get_song)?;
     mpd.raw_set("get_song_by_id", get_song_by_id)?;
     mpd.raw_set("get_current_song", get_current_song)?;
+    mpd.raw_set("get_queue", get_queue)?;
 
     Ok(mpd)
 }
