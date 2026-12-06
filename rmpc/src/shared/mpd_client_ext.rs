@@ -184,7 +184,8 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
             self.send_execute_cmd_list()?;
             match self.read_ok() {
                 Ok(()) => i = chunk_end,
-                Err(MpdError::Mpd(err)) => {
+                Err(MpdError::Mpd(err)) if err.is_no_exist() => {
+                    log::warn!(error:? = err; "Skipping item that could not be added to the queue");
                     i += 1 + err.command_list_index;
                     errors += 1;
                 }

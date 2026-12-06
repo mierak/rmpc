@@ -66,7 +66,9 @@ impl InputManager {
     }
 
     pub fn destroy_buffer(&self, id: BufferId) {
-        self.normal_mode();
+        if self.is_active(id) {
+            self.normal_mode();
+        }
         self.buffers.borrow_mut().remove(&id);
     }
 
@@ -109,5 +111,34 @@ impl InputManager {
         };
 
         Some(buffer!(self, id).handle_input(ev))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn destroying_another_buffer_keeps_insert_mode() {
+        let input = InputManager::default();
+        let active = BufferId::new();
+        let other = BufferId::new();
+        input.create_buffer(other, None);
+        input.insert_mode(active);
+
+        input.destroy_buffer(other);
+
+        assert!(input.is_active(active));
+    }
+
+    #[test]
+    fn destroying_the_active_buffer_returns_to_normal_mode() {
+        let input = InputManager::default();
+        let active = BufferId::new();
+        input.insert_mode(active);
+
+        input.destroy_buffer(active);
+
+        assert!(input.is_normal_mode());
     }
 }

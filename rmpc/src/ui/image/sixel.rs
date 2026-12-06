@@ -12,7 +12,7 @@ use crate::{
         album_art::{HorizontalAlign, VerticalAlign},
     },
     ctx::Ctx,
-    shared::{image::resize_image, tmux::tmux_write_bytes},
+    shared::{image::resize_image, terminal::TERMINAL, tmux::tmux_write_bytes},
     tmux,
 };
 
@@ -56,7 +56,7 @@ impl Backend for Sixel {
         log::debug!(bytes = data.content.len(); "transmitting data");
 
         // Adjust for tmux pane position if inside tmux
-        let (x, y) = if tmux::is_inside_tmux() {
+        let (x, y) = if tmux::is_inside_tmux() && !TERMINAL.sixel() {
             match tmux::pane_position() {
                 Ok(pane_position) => {
                     (data.area.x + 1 + pane_position.0, data.area.y + 1 + pane_position.1)

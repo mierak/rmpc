@@ -6,7 +6,11 @@ use std::{
 
 use crossbeam::channel::{Receiver, RecvTimeoutError};
 use enum_map::{EnumMap, enum_map};
-use ratatui::{Terminal, layout::Rect, prelude::Backend};
+use ratatui::{
+    Terminal,
+    layout::{Rect, Size},
+    prelude::Backend,
+};
 use rmpc_mpd::{
     commands::{IdleEvent, State},
     mpd_client::{MpdClient, SaveMode},
@@ -156,7 +160,7 @@ fn main_task<B: Backend + std::io::Write>(
                     }
                 }
                 AppEvent::UnIgnoreIdleEvent(ev) => {
-                    events_to_ignore[ev] -= 1;
+                    events_to_ignore[ev] = events_to_ignore[ev].saturating_sub(1);
                     if events_to_ignore[ev] == 0 {
                         reconcile_pending[ev] = true;
                         let timeout = Duration::from_millis(100);
@@ -700,6 +704,7 @@ fn main_task<B: Backend + std::io::Write>(
                     render_wanted = true;
                 }
                 AppEvent::ResizedDebounced { columns, rows } => {
+                    size = Size::new(columns, rows);
                     if let Err(err) = ui.resize(Rect::new(0, 0, columns, rows), &ctx) {
                         log::error!(error:? = err, event:?; "UI failed to handle resize event");
                     }
@@ -786,6 +791,7 @@ fn main_task<B: Backend + std::io::Write>(
                     }
                 }
                 AppEvent::Reconnected => {
+                    events_to_ignore.clear();
                     for ev in [
                         IdleEvent::Player,
                         IdleEvent::Playlist,

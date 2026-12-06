@@ -129,6 +129,11 @@ impl TryFrom<BrowserTagConfigFile> for BrowserTagConfig {
     type Error = anyhow::Error;
 
     fn try_from(value: BrowserTagConfigFile) -> std::result::Result<Self, Self::Error> {
+        ensure!(
+            value.group_by.iter().all(|tags| !tags.is_empty()),
+            "Every group_by entry must have at least one tag"
+        );
+
         Ok(Self {
             format: value.format.map_or_else(
                 || Ok(value.group_by.iter().map(|tags| tag_property(tags)).collect_vec()),
@@ -359,20 +364,34 @@ impl TryFrom<PaneTypeFile> for PaneType {
                                 skip: CollapseLevel::default(),
                             },
                             BrowserTagConfig {
-                                group_by: vec![vec![
-                                    SongProperty::Album,
+                                group_by: vec![vec![SongProperty::Album], vec![
                                     SongProperty::Other("date".to_string()),
                                 ]],
                                 sort_by: None,
-                                format: vec![Property {
-                                    kind: PropertyKindOrText::Property(SongProperty::Album),
-                                    style: None,
-                                    default: Some(Box::new(Property {
-                                        kind: PropertyKindOrText::Text("<no album>".to_string()),
+                                format: vec![
+                                    Property {
+                                        kind: PropertyKindOrText::Text("(".to_string()),
                                         style: None,
                                         default: None,
-                                    })),
-                                }],
+                                    },
+                                    tag_property(&[SongPropertyFile::Other("date".to_string())]),
+                                    Property {
+                                        kind: PropertyKindOrText::Text(") ".to_string()),
+                                        style: None,
+                                        default: None,
+                                    },
+                                    Property {
+                                        kind: PropertyKindOrText::Property(SongProperty::Album),
+                                        style: None,
+                                        default: Some(Box::new(Property {
+                                            kind: PropertyKindOrText::Text(
+                                                "<no album>".to_string(),
+                                            ),
+                                            style: None,
+                                            default: None,
+                                        })),
+                                    },
+                                ],
                                 skip: CollapseLevel::default(),
                             },
                         ],
@@ -1364,4 +1383,21 @@ pub(crate) fn validate_tabs(layout: &SizedPaneOrSplit, tabs: &Tabs) -> Result<()
     );
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BrowserTagConfig, BrowserTagConfigFile, CollapseLevel, SongPropertyFile};
+
+    #[test]
+    fn empty_group_by_entry_is_an_error() {
+        let level = BrowserTagConfigFile {
+            group_by: vec![vec![SongPropertyFile::Artist], vec![]],
+            sort_by: None,
+            format: None,
+            skip: CollapseLevel::None,
+        };
+
+        assert!(BrowserTagConfig::try_from(level).is_err());
+    }
 }
