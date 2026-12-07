@@ -8,6 +8,7 @@ on:
     paths:
       - "rmpc/assets/**"
       - "rmpcd/assets/**"
+      - "rmpcd/src/lua/types/**"
       - "CHANGELOG.md"
       - "CONTRIBUTING.md"
   workflow_dispatch:
