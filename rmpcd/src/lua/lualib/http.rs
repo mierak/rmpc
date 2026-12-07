@@ -1,8 +1,11 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use mlua::{ExternalResult, Lua, LuaSerdeExt, Table, Value};
 use serde::{Deserialize, Serialize};
 use tracing::{trace, warn};
+
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
+const USER_AGENT: &str = concat!("rmpcd/", env!("CARGO_PKG_VERSION"));
 
 pub fn create(lua: &Lua) -> mlua::Result<Table> {
     let tbl = lua.create_table()?;
@@ -41,7 +44,16 @@ async fn do_call(lua: Lua, url: &str, opts: Option<RequestOpts>) -> mlua::Result
         .unwrap_or_default();
     trace!(method = ?opts.method, host = %host, "Sending HTTP request");
 
-    let mut client = reqwest::Client::new().request(opts.method.into(), url);
+    let result = create_result(&lua)?;
+
+    let mut client =
+        match reqwest::Client::builder().user_agent(USER_AGENT).timeout(DEFAULT_TIMEOUT).build() {
+            Ok(client) => client.request(opts.method.into(), url),
+            Err(e) => {
+                set_error(&result, &host, "Failed to create HTTP client", e)?;
+                return Ok(result);
+            }
+        };
 
     for (k, v) in opts.headers {
         client = client.header(k, v);
@@ -56,10 +68,8 @@ async fn do_call(lua: Lua, url: &str, opts: Option<RequestOpts>) -> mlua::Result
     }
 
     if let Some(ms) = opts.timeout_ms {
-        client = client.timeout(std::time::Duration::from_millis(ms));
+        client = client.timeout(Duration::from_millis(ms));
     }
-
-    let result = create_result(&lua)?;
 
     let response = match client.send().await {
         Ok(resp) => resp,
