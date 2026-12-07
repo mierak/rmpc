@@ -1,6 +1,6 @@
 use std::{collections::HashMap, time::Duration};
 
-use mlua::{ExternalResult, Lua, LuaSerdeExt, Table, Value};
+use mlua::{AnyUserData, ExternalResult, Lua, LuaSerdeExt, Table, Value};
 use serde::{Deserialize, Serialize};
 use tracing::{trace, warn};
 
@@ -85,15 +85,7 @@ async fn do_call(lua: Lua, url: &str, opts: Option<RequestOpts>) -> mlua::Result
         set_error(&result, &host, "HTTP request failed", e)?;
     }
 
-    let body = match response.text().await {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            set_error(&result, &host, "Failed to read response body", e)?;
-            return Ok(result);
-        }
-    };
-
-    result.raw_set("body", body)?;
+    result.raw_set("response", lua.create_any_userdata(response)?)?;
 
     Ok(result)
 }
@@ -101,19 +93,57 @@ async fn do_call(lua: Lua, url: &str, opts: Option<RequestOpts>) -> mlua::Result
 fn create_result(lua: &Lua) -> mlua::Result<Table> {
     let result = lua.create_table()?;
 
-    let json = lua.create_function(|lua, this: Table| {
-        let Some(body) = this.get::<Option<String>>("body")? else {
+    let json = lua.create_async_function(async |lua, this: Table| {
+        let Some(body) = read_body(&lua, &this, false).await? else {
             return Ok(Value::Nil);
         };
-        let json = serde_json::from_str::<serde_json::Value>(&body).into_lua_err()?;
+        let json = serde_json::from_slice::<serde_json::Value>(&body.as_bytes()).into_lua_err()?;
         lua.to_value(&json)
     })?;
-    let text = lua.create_function(|_, this: Table| this.get::<Option<String>>("body"))?;
+    let text =
+        lua.create_async_function(async |lua, this: Table| read_body(&lua, &this, false).await)?;
+    let bytes =
+        lua.create_async_function(async |lua, this: Table| read_body(&lua, &this, true).await)?;
+    let body = lua.create_async_function(async |lua, (this, key): (Table, Value)| {
+        if key.as_string().is_none_or(|key| key != "body") {
+            return Ok(None);
+        }
+        read_body(&lua, &this, false).await
+    })?;
 
     result.set("json", json)?;
     result.set("text", text)?;
+    result.set("bytes", bytes)?;
+    result.set_metatable(Some(lua.create_table_from([("__index", body)])?))?;
 
     Ok(result)
+}
+
+async fn read_body(lua: &Lua, result: &Table, raw: bool) -> mlua::Result<Option<mlua::String>> {
+    let Some(unread) = result.raw_get::<Option<AnyUserData>>("response")? else {
+        return result.raw_get("body");
+    };
+    result.raw_remove("response")?;
+    let response = unread.take::<reqwest::Response>()?;
+    let host = response.url().host_str().unwrap_or_default().to_owned();
+
+    let body = if raw {
+        response.bytes().await.map(Vec::from)
+    } else {
+        response.text().await.map(String::into_bytes)
+    };
+
+    match body {
+        Ok(body) => {
+            let body = lua.create_string(body)?;
+            result.raw_set("body", &body)?;
+            Ok(Some(body))
+        }
+        Err(e) => {
+            set_error(result, &host, "Failed to read response body", e)?;
+            Ok(None)
+        }
+    }
 }
 
 fn set_error(result: &Table, host: &str, context: &str, e: reqwest::Error) -> mlua::Result<()> {
@@ -240,13 +270,13 @@ mod tests {
             .unwrap()
     }
 
-    async fn serve_once(response: &'static str) -> String {
+    async fn serve_once(response: impl AsRef<[u8]> + Send + 'static) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
         tokio::spawn(async move {
             let (mut stream, _) = listener.accept().await.unwrap();
             let _ = stream.read(&mut [0; 4096]).await.unwrap();
-            stream.write_all(response.as_bytes()).await.unwrap();
+            stream.write_all(response.as_ref()).await.unwrap();
         });
         url
     }
@@ -300,5 +330,37 @@ mod tests {
 
         assert!(text_is_nil);
         assert!(json_is_nil);
+    }
+
+    #[tokio::test]
+    async fn bytes_keeps_binary_body() {
+        let url = serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\n\xff\xd8\xff\xe0",
+        )
+        .await;
+
+        let lua = lua_with_url(url);
+        let body: mlua::String =
+            lua.load("return http.get(url):bytes()").eval_async().await.unwrap();
+
+        assert_eq!(body.as_bytes().to_vec(), b"\xff\xd8\xff\xe0");
+    }
+
+    #[tokio::test]
+    async fn body_can_be_read_repeatedly() {
+        let url = serve_once(
+            "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}",
+        )
+        .await;
+
+        let (first, second, body): (bool, bool, String) = lua_with_url(url)
+            .load("local r = http.get(url) return r:json().ok, r:json().ok, r.body")
+            .eval_async()
+            .await
+            .unwrap();
+
+        assert!(first);
+        assert!(second);
+        assert_eq!(body, r#"{"ok":true}"#);
     }
 }
