@@ -7,6 +7,7 @@
 ---@field method? HttpMethod
 ---@field headers? table<string, string>
 ---@field body? string
+---@field form? table<string, string> Sent as an application/x-www-form-urlencoded body.
 ---@field params? table<string, string>
 ---@field timeout_ms? integer Defaults to 60000.
 
@@ -18,6 +19,7 @@
 ---@class HttpPostOpts
 ---@field headers? table<string, string>
 ---@field body? string
+---@field form? table<string, string> Sent as an application/x-www-form-urlencoded body.
 ---@field params? table<string, string>
 ---@field timeout_ms? integer Defaults to 60000.
 
