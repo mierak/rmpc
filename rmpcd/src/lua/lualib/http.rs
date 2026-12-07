@@ -67,6 +67,10 @@ async fn do_call(lua: Lua, url: &str, opts: Option<RequestOpts>) -> mlua::Result
         client = client.body(body);
     }
 
+    if let Some(form) = opts.form {
+        client = client.form(&form);
+    }
+
     if let Some(ms) = opts.timeout_ms {
         client = client.timeout(Duration::from_millis(ms));
     }
@@ -211,6 +215,7 @@ struct RequestOpts {
     headers: HashMap<String, String>,
     #[serde(default, deserialize_with = "deserialize_bytes")]
     body: Option<Vec<u8>>,
+    form: Option<HashMap<String, String>>,
     #[serde(default)]
     params: HashMap<String, String>,
     timeout_ms: Option<u64>,
@@ -231,6 +236,7 @@ struct PostOpts {
     headers: HashMap<String, String>,
     #[serde(default, deserialize_with = "deserialize_bytes")]
     body: Option<Vec<u8>>,
+    form: Option<HashMap<String, String>>,
     #[serde(default)]
     params: HashMap<String, String>,
     timeout_ms: Option<u64>,
@@ -270,6 +276,7 @@ impl From<GetOpts> for RequestOpts {
             method: Method::Get,
             headers: value.headers,
             body: None,
+            form: None,
             params: value.params,
             timeout_ms: value.timeout_ms,
         }
@@ -282,6 +289,7 @@ impl From<PostOpts> for RequestOpts {
             method: Method::Post,
             headers: value.headers,
             body: value.body,
+            form: value.form,
             params: value.params,
             timeout_ms: value.timeout_ms,
         }
@@ -461,5 +469,34 @@ mod tests {
         assert_eq!(retry_after, "120");
         assert_eq!(mixed_case, "120");
         assert_eq!(tags, "a, b");
+    }
+
+    #[tokio::test]
+    async fn post_sends_form_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 4096];
+            let len = stream.read(&mut request).await.unwrap();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&request[..len]).into_owned()
+        });
+
+        lua_with_url(url)
+            .load("http.post(url, { form = { artist = 'Foo Bar' } })")
+            .exec_async()
+            .await
+            .unwrap();
+
+        let request = server.await.unwrap();
+        assert!(
+            request.contains("content-type: application/x-www-form-urlencoded\r\n"),
+            "{request}"
+        );
+        assert!(request.ends_with("\r\n\r\nartist=Foo+Bar"), "{request}");
     }
 }
