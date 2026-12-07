@@ -81,6 +81,22 @@ async fn do_call(lua: Lua, url: &str, opts: Option<RequestOpts>) -> mlua::Result
 
     result.set("code", response.status().as_u16())?;
 
+    let headers = lua.create_table()?;
+    for name in response.headers().keys() {
+        let values: Vec<&[u8]> = response
+            .headers()
+            .get_all(name)
+            .iter()
+            .map(reqwest::header::HeaderValue::as_bytes)
+            .collect();
+        headers.raw_set(name.as_str(), lua.create_string(values.join(b", ".as_slice()))?)?;
+    }
+    let lowercase_lookup = lua.create_function(|_, (headers, name): (Table, String)| {
+        headers.raw_get::<Value>(name.to_ascii_lowercase())
+    })?;
+    headers.set_metatable(Some(lua.create_table_from([("__index", lowercase_lookup)])?))?;
+    result.set("headers", headers)?;
+
     if let Err(e) = response.error_for_status_ref() {
         set_error(&result, &host, "HTTP request failed", e)?;
     }
@@ -278,7 +294,7 @@ mod tests {
     use mlua::Lua;
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
-        net::TcpListener,
+        net::{TcpListener, TcpSocket},
     };
 
     fn lua_with_url(url: String) -> Lua {
@@ -288,9 +304,11 @@ mod tests {
         lua
     }
 
-    fn closed_port_url() -> String {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        format!("http://{}/", listener.local_addr().unwrap())
+    fn closed_port() -> (TcpSocket, String) {
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let url = format!("http://{}/", socket.local_addr().unwrap());
+        (socket, url)
     }
 
     async fn get_with_secret(url: String) -> (Option<u16>, Option<String>, Option<String>) {
@@ -344,7 +362,8 @@ mod tests {
 
     #[tokio::test]
     async fn connection_error_hides_query() {
-        let (code, error, _) = get_with_secret(closed_port_url()).await;
+        let (_port, url) = closed_port();
+        let (code, error, _) = get_with_secret(url).await;
 
         assert_eq!(code, None);
         let error = error.expect("connection failure should set error");
@@ -353,7 +372,8 @@ mod tests {
 
     #[tokio::test]
     async fn text_and_json_return_nil_without_body() {
-        let (text_is_nil, json_is_nil): (bool, bool) = lua_with_url(closed_port_url())
+        let (_port, url) = closed_port();
+        let (text_is_nil, json_is_nil): (bool, bool) = lua_with_url(url)
             .load("local r = http.get(url) return r:text() == nil, r:json() == nil")
             .eval_async()
             .await
@@ -423,5 +443,23 @@ mod tests {
             .unwrap();
 
         assert_eq!(code, Some(200));
+    }
+
+    #[tokio::test]
+    async fn exposes_response_headers() {
+        let url = serve_once(
+            "HTTP/1.1 200 OK\r\nRetry-After: 120\r\nX-Tag: a\r\nX-Tag: b\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+
+        let (retry_after, mixed_case, tags): (String, String, String) = lua_with_url(url)
+            .load("local r = http.get(url) return r.headers['retry-after'], r.headers['Retry-After'], r.headers['x-tag']")
+            .eval_async()
+            .await
+            .unwrap();
+
+        assert_eq!(retry_after, "120");
+        assert_eq!(mixed_case, "120");
+        assert_eq!(tags, "a, b");
     }
 }

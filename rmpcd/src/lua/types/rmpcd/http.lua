@@ -24,6 +24,7 @@
 ---@class HttpResponse
 ---@field code integer|nil
 ---@field error string|nil
+---@field headers table<string, string>|nil Response headers, case insensitive.
 ---@field json fun(self: HttpResponse): (any|nil) Decoded body, nil if the request failed before a body was read. Raises if the body is not valid JSON.
 ---@field text fun(self: HttpResponse): (string|nil) The body, nil if the request failed before a body was read.
 ---@field bytes fun(self: HttpResponse): (string|nil) The raw body, e.g. for images. The body is read once, by the first of `text()`, `json()` or `bytes()`; later calls return that same body.
