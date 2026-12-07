@@ -3,11 +3,18 @@
 ---@alias HttpMethod
 ---| "GET" | "POST" | "PUT" | "DELETE" | "PATCH" | "HEAD" | "OPTIONS" | "CONNECT" | "TRACE"
 
+---@class HttpMultipartPart
+---@field name string
+---@field value string
+---@field filename? string
+---@field content_type? string
+
 ---@class HttpRequestOpts
 ---@field method? HttpMethod
 ---@field headers? table<string, string>
 ---@field body? string
 ---@field form? table<string, string> Sent as an application/x-www-form-urlencoded body.
+---@field multipart? HttpMultipartPart[] Sent as a multipart/form-data body.
 ---@field params? table<string, string>
 ---@field timeout_ms? integer Defaults to 60000.
 
@@ -20,6 +27,7 @@
 ---@field headers? table<string, string>
 ---@field body? string
 ---@field form? table<string, string> Sent as an application/x-www-form-urlencoded body.
+---@field multipart? HttpMultipartPart[] Sent as a multipart/form-data body.
 ---@field params? table<string, string>
 ---@field timeout_ms? integer Defaults to 60000.
 
