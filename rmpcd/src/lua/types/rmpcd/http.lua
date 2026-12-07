@@ -8,18 +8,18 @@
 ---@field headers? table<string, string>
 ---@field body? string
 ---@field params? table<string, string>
----@field timeout_ms? integer
+---@field timeout_ms? integer Defaults to 60000.
 
 ---@class HttpGetOpts
 ---@field headers? table<string, string>
 ---@field params? table<string, string>
----@field timeout_ms? integer
+---@field timeout_ms? integer Defaults to 60000.
 
 ---@class HttpPostOpts
 ---@field headers? table<string, string>
 ---@field body? string
 ---@field params? table<string, string>
----@field timeout_ms? integer
+---@field timeout_ms? integer Defaults to 60000.
 
 ---@class HttpResponse
 ---@field code integer|nil
