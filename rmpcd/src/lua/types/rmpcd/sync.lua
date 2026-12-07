@@ -1,26 +1,39 @@
 ---@meta
 
+---Handle returned by `set_timeout` and `set_interval`.
 ---@class TimeoutHandle
----@field cancel fun()
+---@field cancel fun() Cancels the timeout or interval
 
+---Execute things asynchronously. Available on the global scope by accessing the `sync` table.
 ---@class Sync
----@field set_timeout fun(timeout_ms: integer, callback: fun()): TimeoutHandle
----@field set_interval fun(interval_ms: integer, callback: fun(handle: TimeoutHandle)): (TimeoutHandle) Runs `callback` immediately, then every `interval_ms` milliseconds.
----@field sleep fun(ms: integer) Suspends the calling plugin for `ms` milliseconds. Use with caution as it pauses processing of any events by the plugin.
+local sync = {}
 
----@type Sync
----@diagnostic disable-next-line: lowercase-global
+---Schedule a function to run at some later time
+---@param timeout_ms integer Timeout in milliseconds
+---@param callback fun() A function to run when the timeout expires
+---@return TimeoutHandle # A handle to the timeout, call handle.cancel() to cancel the timeout
+function sync.set_timeout(timeout_ms, callback) end
+
+---Schedule a function to run repeatedly with an interval. Runs the callback immediately, then every
+---interval
+---@param interval_ms integer Interval in milliseconds
+---@param callback fun(handle: TimeoutHandle) A function to run every interval tick
+---@return TimeoutHandle # A handle to the interval, call handle.cancel() to cancel the interval
+function sync.set_interval(interval_ms, callback) end
+
+---Create a debounced version of a function
+---@generic T
+---@param interval_ms integer Interval in milliseconds
+---@param callback T A function to run when the debounce timeout expires
+---@return T # The debounced function, takes the same arguments as `callback` and returns nothing
+function sync.debounce(interval_ms, callback) end
+
+---Suspend the plugin for the given time. The plugin does not process any events while sleeping
+---@param ms integer Time in milliseconds
+function sync.sleep(ms) end
 
 ---@class _G
 ---@field sync Sync
 
----@generic T
----@param interval_ms integer
----@param callback T
----@return T
----@diagnostic disable-next-line: inject-field
-function _G.sync.debounce(interval_ms, callback) end
-
-local sync = {}
 _G.sync = sync
 return sync
