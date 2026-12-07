@@ -1,7 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, fmt, time::Duration};
 
 use mlua::{AnyUserData, ExternalResult, Lua, LuaSerdeExt, Table, Value};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Visitor};
 use tracing::{trace, warn};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -189,10 +189,12 @@ impl From<Method> for reqwest::Method {
 
 #[derive(Default, Debug, Serialize, Deserialize)]
 struct RequestOpts {
+    #[serde(default)]
     method: Method,
     #[serde(default)]
     headers: HashMap<String, String>,
-    body: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_bytes")]
+    body: Option<Vec<u8>>,
     #[serde(default)]
     params: HashMap<String, String>,
     timeout_ms: Option<u64>,
@@ -211,10 +213,39 @@ struct GetOpts {
 struct PostOpts {
     #[serde(default)]
     headers: HashMap<String, String>,
-    body: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_bytes")]
+    body: Option<Vec<u8>>,
     #[serde(default)]
     params: HashMap<String, String>,
     timeout_ms: Option<u64>,
+}
+
+fn deserialize_bytes<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<u8>>, D::Error> {
+    struct BytesVisitor;
+
+    impl Visitor<'_> for BytesVisitor {
+        type Value = Option<Vec<u8>>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("a string")
+        }
+
+        fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+            Ok(Some(v.into()))
+        }
+
+        fn visit_bytes<E: serde::de::Error>(self, v: &[u8]) -> Result<Self::Value, E> {
+            Ok(Some(v.to_vec()))
+        }
+
+        fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+    }
+
+    deserializer.deserialize_bytes(BytesVisitor)
 }
 
 impl From<GetOpts> for RequestOpts {
@@ -354,7 +385,9 @@ mod tests {
         .await;
 
         let (first, second, body): (bool, bool, String) = lua_with_url(url)
-            .load("local r = http.get(url) return r:json().ok, r:json().ok, r.body")
+            .load(
+                "local r = http.get(url) local body = r.body return r:json().ok, r:json().ok, body",
+            )
             .eval_async()
             .await
             .unwrap();
@@ -362,5 +395,33 @@ mod tests {
         assert!(first);
         assert!(second);
         assert_eq!(body, r#"{"ok":true}"#);
+    }
+
+    #[tokio::test]
+    async fn post_accepts_binary_body() {
+        let url =
+            serve_once("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+
+        let code: Option<u16> = lua_with_url(url)
+            .load(r"return http.post(url, { body = '\xff\xd8\xff\xe0' }).code")
+            .eval_async()
+            .await
+            .unwrap();
+
+        assert_eq!(code, Some(200));
+    }
+
+    #[tokio::test]
+    async fn post_accepts_string_body() {
+        let url =
+            serve_once("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+
+        let code: Option<u16> = lua_with_url(url)
+            .load(r#"return http.post(url, { body = '{"a":"café"}' }).code"#)
+            .eval_async()
+            .await
+            .unwrap();
+
+        assert_eq!(code, Some(200));
     }
 }
