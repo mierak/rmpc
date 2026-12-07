@@ -10,6 +10,13 @@ const USER_AGENT: &str = concat!("rmpcd/", env!("CARGO_PKG_VERSION"));
 pub fn create(lua: &Lua) -> mlua::Result<Table> {
     let tbl = lua.create_table()?;
 
+    let client = reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .timeout(DEFAULT_TIMEOUT)
+        .build()
+        .into_lua_err()?;
+    lua.set_app_data(client);
+
     let call = lua.create_async_function(async |lua, (url, opts): (String, Option<Value>)| {
         let opts: RequestOpts =
             opts.map_or_else(|| Ok(RequestOpts::default()), |v| lua.from_value(v))?;
@@ -46,14 +53,11 @@ async fn do_call(lua: Lua, url: &str, opts: Option<RequestOpts>) -> mlua::Result
 
     let result = create_result(&lua)?;
 
-    let mut client =
-        match reqwest::Client::builder().user_agent(USER_AGENT).timeout(DEFAULT_TIMEOUT).build() {
-            Ok(client) => client.request(opts.method.into(), url),
-            Err(e) => {
-                set_error(&result, &host, "Failed to create HTTP client", e)?;
-                return Ok(result);
-            }
-        };
+    let mut client = lua
+        .try_app_data_ref::<reqwest::Client>()
+        .into_lua_err()?
+        .expect("Expected http client to exist in lua")
+        .request(opts.method.into(), url);
 
     for (k, v) in opts.headers {
         client = client.header(k, v);

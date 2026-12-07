@@ -38,10 +38,10 @@
 ---@field musicbrainz_work_id? MetadataValue
 
 ---@class QueuedSong: Song
----@field id number
+---@field id integer
 
----@class MetadataValue
 ---Represents a tag that may contain one or many values.
+---@class MetadataValue
 ---@field first fun(self: MetadataValue): string
 ---@field last fun(self: MetadataValue): string
 ---@field join fun(self: MetadataValue, sep?: string): string
