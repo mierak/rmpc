@@ -63,12 +63,25 @@ async fn do_call(lua: Lua, url: &str, opts: Option<RequestOpts>) -> mlua::Result
         client = client.query(&opts.params);
     }
 
-    if let Some(body) = opts.body {
-        client = client.body(body);
-    }
-
-    if let Some(form) = opts.form {
+    if let Some(multipart) = opts.multipart {
+        let mut parts = reqwest::multipart::Form::new();
+        for field in multipart {
+            let mut part = reqwest::multipart::Part::bytes(field.value.unwrap_or_default());
+            if let Some(filename) = field.filename {
+                part = part.file_name(filename);
+            }
+            if let Some(content_type) = field.content_type {
+                part = part.mime_str(&content_type).map_err(|_| {
+                    mlua::Error::runtime(format!("Invalid multipart content_type: {content_type}"))
+                })?;
+            }
+            parts = parts.part(field.name, part);
+        }
+        client = client.multipart(parts);
+    } else if let Some(form) = opts.form {
         client = client.form(&form);
+    } else if let Some(body) = opts.body {
+        client = client.body(body);
     }
 
     if let Some(ms) = opts.timeout_ms {
@@ -216,6 +229,7 @@ struct RequestOpts {
     #[serde(default, deserialize_with = "deserialize_bytes")]
     body: Option<Vec<u8>>,
     form: Option<HashMap<String, String>>,
+    multipart: Option<Vec<MultipartPart>>,
     #[serde(default)]
     params: HashMap<String, String>,
     timeout_ms: Option<u64>,
@@ -237,9 +251,19 @@ struct PostOpts {
     #[serde(default, deserialize_with = "deserialize_bytes")]
     body: Option<Vec<u8>>,
     form: Option<HashMap<String, String>>,
+    multipart: Option<Vec<MultipartPart>>,
     #[serde(default)]
     params: HashMap<String, String>,
     timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct MultipartPart {
+    name: String,
+    #[serde(default, deserialize_with = "deserialize_bytes")]
+    value: Option<Vec<u8>>,
+    filename: Option<String>,
+    content_type: Option<String>,
 }
 
 fn deserialize_bytes<'de, D: Deserializer<'de>>(
@@ -277,6 +301,7 @@ impl From<GetOpts> for RequestOpts {
             headers: value.headers,
             body: None,
             form: None,
+            multipart: None,
             params: value.params,
             timeout_ms: value.timeout_ms,
         }
@@ -290,6 +315,7 @@ impl From<PostOpts> for RequestOpts {
             headers: value.headers,
             body: value.body,
             form: value.form,
+            multipart: value.multipart,
             params: value.params,
             timeout_ms: value.timeout_ms,
         }
@@ -498,5 +524,48 @@ mod tests {
             "{request}"
         );
         assert!(request.ends_with("\r\n\r\nartist=Foo+Bar"), "{request}");
+    }
+
+    #[tokio::test]
+    async fn post_sends_multipart_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"--\r\n") {
+                let mut chunk = [0; 4096];
+                let len = stream.read(&mut chunk).await.unwrap();
+                if len == 0 {
+                    break;
+                }
+                request.extend_from_slice(&chunk[..len]);
+            }
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await;
+            request
+        });
+
+        lua_with_url(url)
+            .load(
+                r"http.post(url, { multipart = {
+                    { name = 'title', value = 'hello' },
+                    { name = 'cover', value = '\xff\xd8\xff\xe0', filename = 'cover.jpg', content_type = 'image/jpeg' },
+                } })",
+            )
+            .exec_async()
+            .await
+            .unwrap();
+
+        let request = server.await.unwrap();
+        let position =
+            |needle: &[u8]| request.windows(needle.len()).position(|window| window == needle);
+        assert!(position(b"content-type: multipart/form-data; boundary=").is_some());
+        let title = position(b"Content-Disposition: form-data; name=\"title\"\r\n\r\nhello\r\n");
+        let cover = position(
+            b"Content-Disposition: form-data; name=\"cover\"; filename=\"cover.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n\xff\xd8\xff\xe0\r\n",
+        );
+        assert!(title.unwrap() < cover.unwrap());
     }
 }

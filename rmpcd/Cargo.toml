@@ -20,7 +20,7 @@ derive_more = { workspace = true }
 log = { workspace = true }
 md5 = { workspace = true }
 mlua = { workspace = true }
-reqwest = { workspace = true, features = ["form"] }
+reqwest = { workspace = true, features = ["form", "multipart"] }
 ron = {workspace = true }
 rustix = { workspace = true }
 serde = { workspace = true }
