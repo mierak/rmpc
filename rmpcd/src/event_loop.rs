@@ -14,6 +14,7 @@ use tokio::{
         RwLock,
         mpsc::{UnboundedReceiver, UnboundedSender},
     },
+    time::MissedTickBehavior,
 };
 use tracing::{error, info, trace, warn};
 
@@ -74,7 +75,13 @@ pub async fn init(
 
         match ev {
             AppEvent::StatusUpdate(new_status) => {
-                let song = client.run(|c| c.get_current_song()).await?;
+                let song = match client.run(|c| c.get_current_song()).await {
+                    Ok(song) => song,
+                    Err(err) => {
+                        error!(err = ?err, "Failed to get current song");
+                        continue;
+                    }
+                };
                 let mut album_art_changed = false;
                 let mut album_art = None;
 
@@ -98,7 +105,11 @@ pub async fn init(
                             album_art_changed = true;
                             client
                                 .run(move |c| c.find_album_art(&uri, AlbumArtOrder::EmbeddedFirst))
-                                .await?
+                                .await
+                                .unwrap_or_else(|err| {
+                                    error!(err = ?err, "Failed to get album art");
+                                    None
+                                })
                         } else {
                             None
                         };
@@ -146,11 +157,23 @@ pub async fn init(
                 for ev in events {
                     match ev {
                         IdleEvent::Player => {
-                            let new_status = client.run(|c| c.get_status()).await?;
+                            let new_status = match client.run(|c| c.get_status()).await {
+                                Ok(status) => status,
+                                Err(err) => {
+                                    error!(err = ?err, "Failed to get status after player event");
+                                    continue;
+                                }
+                            };
                             app_ev_tx.send_safe(AppEvent::StatusUpdate(new_status));
                         }
                         IdleEvent::Options => {
-                            let new_status = client.run(|c| c.get_status()).await?;
+                            let new_status = match client.run(|c| c.get_status()).await {
+                                Ok(status) => status,
+                                Err(err) => {
+                                    error!(err = ?err, "Failed to get status after options event");
+                                    continue;
+                                }
+                            };
 
                             let (old_repeat, old_single, old_random) = {
                                 let mut state = ctx.write().await;
@@ -176,7 +199,13 @@ pub async fn init(
                             }
                         }
                         IdleEvent::Mixer => {
-                            let new_status = client.run(|c| c.get_status()).await?;
+                            let new_status = match client.run(|c| c.get_status()).await {
+                                Ok(status) => status,
+                                Err(err) => {
+                                    error!(err = ?err, "Failed to get status after mixer event");
+                                    continue;
+                                }
+                            };
                             let old_volume = ctx.read().await.status.volume;
                             ctx.write().await.status.volume = new_status.volume;
 
@@ -187,15 +216,26 @@ pub async fn init(
                             }
                         }
                         IdleEvent::Playlist => {
-                            let new_queue = client.run(|c| c.playlist_info()).await?;
+                            let new_queue = match client.run(|c| c.playlist_info()).await {
+                                Ok(queue) => queue,
+                                Err(err) => {
+                                    error!(err = ?err, "Failed to get queue");
+                                    continue;
+                                }
+                            };
                             ctx.write().await.queue = new_queue.unwrap_or_default();
                             if let Some(tx) = &mpris_tx {
                                 tx.send_safe(Change::Queue);
                             }
                         }
                         IdleEvent::Message => {
-                            let messages =
-                                client.run(|c| c.read_messages()).await?.0.into_iter().collect();
+                            let messages = match client.run(|c| c.read_messages()).await {
+                                Ok(messages) => messages.0.into_iter().collect(),
+                                Err(err) => {
+                                    error!(err = ?err, "Failed to read messages");
+                                    continue;
+                                }
+                            };
                             tx.send_safe(PluginsEvent::Messages { messages });
                         }
                         ev => {
@@ -240,6 +280,7 @@ pub fn start_update_loop(client: Arc<AsyncClient>, tx: UnboundedSender<AppEvent>
     IS_PLAYING.store(true, Ordering::Relaxed);
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
+        interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             interval.tick().await;
             if !IS_PLAYING.load(Ordering::Relaxed) {
@@ -249,10 +290,7 @@ pub fn start_update_loop(client: Arc<AsyncClient>, tx: UnboundedSender<AppEvent>
 
             match client.run(|c| c.get_status()).await {
                 Ok(s) => tx.send_safe(AppEvent::StatusUpdate(s.clone())),
-                Err(err) => {
-                    error!(err = ?err, "Failed to get status in tick");
-                    break;
-                }
+                Err(err) => error!(err = ?err, "Failed to get status in tick"),
             }
         }
     });
