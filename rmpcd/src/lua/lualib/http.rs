@@ -132,10 +132,16 @@ fn create_result(lua: &Lua) -> mlua::Result<Table> {
 
     let json = lua.create_async_function(async |lua, this: Table| {
         let Some(body) = read_body(&lua, &this, false).await? else {
-            return Ok(Value::Nil);
+            return Ok((Value::Nil, None));
         };
-        let json = serde_json::from_slice::<serde_json::Value>(&body.as_bytes()).into_lua_err()?;
-        lua.to_value(&json)
+        let json = match serde_json::from_slice::<serde_json::Value>(&body.as_bytes()) {
+            Ok(json) => json,
+            Err(err) => return Ok((Value::Nil, Some(err.to_string()))),
+        };
+        match lua.to_value(&json) {
+            Ok(val) => Ok((val, None)),
+            Err(err) => Ok((Value::Nil, Some(err.to_string()))),
+        }
     })?;
     let text =
         lua.create_async_function(async |lua, this: Table| read_body(&lua, &this, false).await)?;
@@ -419,6 +425,26 @@ mod tests {
 
         assert!(text_is_nil);
         assert!(json_is_nil);
+    }
+
+    #[tokio::test]
+    async fn json_returns_error_on_invalid_body() {
+        let url =
+            serve_once("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nnot j")
+                .await;
+
+        let (value_is_nil, err, resp_error): (bool, Option<String>, Option<String>) =
+            lua_with_url(url)
+                .load(
+                    "local r = http.get(url) local v, err = r:json() return v == nil, err, r.error",
+                )
+                .eval_async()
+                .await
+                .unwrap();
+
+        assert!(value_is_nil);
+        assert!(err.is_some());
+        assert_eq!(resp_error, None);
     }
 
     #[tokio::test]

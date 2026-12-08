@@ -41,9 +41,10 @@
 ---@field headers table<string, string>|nil Response headers, case insensitive.
 local HttpResponse = {}
 
----Decodes the body as JSON. Raises an error if the body is not valid JSON. Sets `error` if the body
----cannot be read.
----@return any|nil # The JSON value, nil if no response was received or the body could not be read
+---Decodes the body as JSON. JSON `null` decodes to a null value, see `nil_or_null`. Sets `error` if
+---the body cannot be read.
+---@return any|nil # The JSON value, nil if no response was received, the body could not be read or is not valid JSON
+---@return string|nil # Error message if the body is not valid JSON
 function HttpResponse:json() end
 
 ---Gets the body text. Sets `error` if the body cannot be read.

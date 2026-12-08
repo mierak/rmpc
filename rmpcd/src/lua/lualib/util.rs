@@ -12,7 +12,7 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
         Ok(())
     })?;
 
-    let md5 = lua.create_function(|_, data: String| {
+    let md5 = lua.create_function(|_, data: mlua::String| {
         let digest = md5::compute(data.as_bytes());
         Ok(format!("{digest:x}"))
     })?;
