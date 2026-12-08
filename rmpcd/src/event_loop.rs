@@ -155,6 +155,7 @@ pub async fn init(
             }
             AppEvent::Idle(events) => {
                 for ev in events {
+                    tx.send_safe(PluginsEvent::Idle { event: ev });
                     match ev {
                         IdleEvent::Player => {
                             let new_status = match client.run(|c| c.get_status()).await {
@@ -243,8 +244,6 @@ pub async fn init(
                             client.skip_to_idle();
                         }
                     }
-
-                    tx.send_safe(PluginsEvent::Idle { event: ev });
                 }
             }
             AppEvent::Reconnected => {

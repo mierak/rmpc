@@ -1,8 +1,10 @@
 use rmpc_mpd::commands::{Status as MpdStatus, status::State as MpdState, volume::Bound};
 use serde::{Deserialize, Serialize};
+use serde_with::skip_serializing_none;
 
 use crate::lua::lualib::mpd::types::OnOffOneshot;
 
+#[skip_serializing_none]
 #[derive(Debug, Serialize, Clone)]
 pub struct Status {
     pub partition: String,

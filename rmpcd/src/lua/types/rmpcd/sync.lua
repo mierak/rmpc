@@ -2,7 +2,10 @@
 
 ---Handle returned by `set_timeout` and `set_interval`.
 ---@class TimeoutHandle
----@field cancel fun() Cancels the timeout or interval
+local TimeoutHandle = {}
+
+---Cancels the timeout or interval
+function TimeoutHandle:cancel() end
 
 ---Execute things asynchronously. Available on the global scope by accessing the `sync` table.
 ---@class Sync
@@ -11,14 +14,14 @@ local sync = {}
 ---Schedule a function to run at some later time
 ---@param timeout_ms integer Timeout in milliseconds
 ---@param callback fun() A function to run when the timeout expires
----@return TimeoutHandle # A handle to the timeout, call handle.cancel() to cancel the timeout
+---@return TimeoutHandle # A handle to the timeout, call handle:cancel() to cancel the timeout
 function sync.set_timeout(timeout_ms, callback) end
 
 ---Schedule a function to run repeatedly with an interval. Runs the callback immediately, then every
 ---interval
 ---@param interval_ms integer Interval in milliseconds
 ---@param callback fun(handle: TimeoutHandle) A function to run every interval tick
----@return TimeoutHandle # A handle to the interval, call handle.cancel() to cancel the interval
+---@return TimeoutHandle # A handle to the interval, call handle:cancel() to cancel the interval
 function sync.set_interval(interval_ms, callback) end
 
 ---Create a debounced version of a function
