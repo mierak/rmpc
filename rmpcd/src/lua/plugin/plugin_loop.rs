@@ -31,7 +31,7 @@ pub enum PluginsEvent {
     },
     Messages {
         #[debug(skip)]
-        messages: HashMap<String, Vec<String>>,
+        messages: Vec<(String, Vec<String>)>,
     },
     Idle {
         event: IdleEvent,
@@ -72,7 +72,7 @@ pub async fn init(
                 for plugin in store.iter_with(Triggers::Message) {
                     let iter = messages
                         .iter()
-                        .filter(|(channel, _)| plugin.subscribed_channels.contains(*channel));
+                        .filter(|(channel, _)| plugin.subscribed_channels.contains(channel));
 
                     for (channel, messages) in iter {
                         for message in messages {
@@ -105,12 +105,21 @@ pub async fn init(
                 }
 
                 // Remove all plugins from the registry and join them
-                for plugin in store.into_iter() {
+                let deadline = Instant::now() + SHUTDOWN_TIMEOUT;
+                for mut plugin in store.into_iter() {
                     tracing::trace!(name = ?plugin.name, "Shutting down plugin");
-                    if let Err(err) = plugin.handle.await {
-                        tracing::error!(err = ?err, name = ?plugin.name, "Failed to join plugin task");
+                    match tokio::time::timeout_at(deadline, &mut plugin.handle).await {
+                        Ok(Ok(())) => {
+                            tracing::trace!(name = ?plugin.name, "Plugin task shutdown successfully");
+                        }
+                        Ok(Err(err)) => {
+                            tracing::error!(err = ?err, name = ?plugin.name, "Failed to join plugin task");
+                        }
+                        Err(_) => {
+                            tracing::warn!(name = ?plugin.name, "Plugin did not shut down in time, aborting it");
+                            plugin.handle.abort();
+                        }
                     }
-                    tracing::trace!(name = ?plugin.name, "Plugin task shutdown successfully");
                 }
 
                 tracing::trace!("All plugins shut down, exiting plugin loop");

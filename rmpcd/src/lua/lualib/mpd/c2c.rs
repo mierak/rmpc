@@ -95,6 +95,10 @@ struct Messages(HashMap<String, Vec<String>>);
 
 impl From<MpdMessages> for Messages {
     fn from(value: MpdMessages) -> Self {
-        Messages(value.0.into_iter().collect())
+        let mut grouped: HashMap<String, Vec<String>> = HashMap::new();
+        for (channel, messages) in value.0 {
+            grouped.entry(channel).or_default().extend(messages);
+        }
+        Messages(grouped)
     }
 }
