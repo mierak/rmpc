@@ -160,13 +160,13 @@ function mpd.get_status() end
 ---Get song's album art by searching the song's directory for cover.png, cover.jpg, cover.jxl or
 ---cover.webp. The exact list depends on the MPD version
 ---@param uri string The song URI
----@return integer[]|nil # Raw bytes of the image if successful
+---@return string|nil # Raw bytes of the image if successful
 ---@return string|nil # Error message if any, also set when no cover file exists
 function mpd.album_art(uri) end
 
 ---Get song's embedded image
 ---@param uri string The song URI
----@return integer[]|nil # Raw bytes of the image if successful, nil if the song has none
+---@return string|nil # Raw bytes of the image if successful, nil if the song has none
 ---@return string|nil # Error message if any
 function mpd.read_picture(uri) end
 

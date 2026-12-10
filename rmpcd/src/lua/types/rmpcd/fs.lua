@@ -24,7 +24,7 @@ function fs.create_dir(path) end
 
 ---Write raw bytes to a file
 ---@param path string File path
----@param contents integer[] Raw bytes
+---@param contents string Raw bytes
 ---@return boolean # Whether the call was successful
 ---@return string|nil # Error message if any
 function fs.write(path, contents) end
@@ -38,7 +38,7 @@ function fs.write_str(path, contents) end
 
 ---Read raw bytes from a file
 ---@param path string File path
----@return integer[]|nil # Raw bytes if successful
+---@return string|nil # Raw bytes if successful
 ---@return string|nil # Error message if any
 function fs.read(path) end
 

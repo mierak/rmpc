@@ -45,7 +45,7 @@ pub fn create(lua: &Lua, client: &Arc<AsyncClient>) -> Result<Table> {
         let client = Arc::clone(&c);
         async move {
             match client.run(move |c| c.albumart(&uri)).await {
-                Ok(data) => data.into_lua_multi(&lua),
+                Ok(data) => data.map(|d| lua.create_string(d)).transpose()?.into_lua_multi(&lua),
                 Err(err) => {
                     tracing::error!(err = ?err, "Failed to get album art");
                     (Value::Nil, Some(err.to_string())).into_lua_multi(&lua)
@@ -59,7 +59,7 @@ pub fn create(lua: &Lua, client: &Arc<AsyncClient>) -> Result<Table> {
         let client = Arc::clone(&c);
         async move {
             match client.run(move |c| c.read_picture(&uri)).await {
-                Ok(data) => data.into_lua_multi(&lua),
+                Ok(data) => data.map(|d| lua.create_string(d)).transpose()?.into_lua_multi(&lua),
                 Err(err) => {
                     tracing::error!(err = ?err, "Failed to read picture");
                     (Value::Nil, Some(err.to_string())).into_lua_multi(&lua)

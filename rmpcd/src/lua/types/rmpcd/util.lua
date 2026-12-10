@@ -25,7 +25,7 @@ function util.which(prog) end
 function util.nil_or_null(value) end
 
 ---Deserialize a ron value. RON `None` and `()` decode to a null value, see `nil_or_null`
----@param data integer[] Input bytes
+---@param data string Input bytes
 ---@return any|nil # Deserialized value if success
 ---@return string|nil # Error message if any
 function util.deserialize_ron(data) end

@@ -35,15 +35,17 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
         }
     })?;
 
-    let write = lua.create_async_function(async |lua, (path, contents): (String, Vec<u8>)| {
-        match tokio::fs::write(&path, contents).await {
-            Ok(()) => true.into_lua_multi(&lua),
-            Err(err) => {
-                error!(err = ?err, path, "Failed to write file");
-                (false, err.to_string()).into_lua_multi(&lua)
+    let write =
+        lua.create_async_function(async |lua, (path, contents): (String, mlua::String)| {
+            let contents = contents.as_bytes().to_vec();
+            match tokio::fs::write(&path, contents).await {
+                Ok(()) => true.into_lua_multi(&lua),
+                Err(err) => {
+                    error!(err = ?err, path, "Failed to write file");
+                    (false, err.to_string()).into_lua_multi(&lua)
+                }
             }
-        }
-    })?;
+        })?;
 
     let write_str =
         lua.create_async_function(async |lua, (path, contents): (String, String)| {
@@ -89,7 +91,7 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
 
     let read =
         lua.create_async_function(async |lua, path: String| match tokio::fs::read(&path).await {
-            Ok(contents) => contents.into_lua_multi(&lua),
+            Ok(contents) => lua.create_string(contents)?.into_lua_multi(&lua),
             Err(err) => {
                 error!(err = ?err, path, "Failed to read file");
                 (Value::Nil, err.to_string()).into_lua_multi(&lua)

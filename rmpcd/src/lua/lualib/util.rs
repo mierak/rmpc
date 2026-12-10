@@ -22,7 +22,7 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
     let nil_or_null = lua.create_function(|_, val: Value| Ok(val.is_nil() || val.is_null()))?;
 
     let deserialize_ron =
-        lua.create_function(|lua, data: Vec<u8>| match parse_ron(lua, &data) {
+        lua.create_function(|lua, data: mlua::String| match parse_ron(lua, &data.as_bytes()) {
             Ok(val) => (val, Value::Nil).into_lua_multi(lua),
             Err(err) => (Value::Nil, err).into_lua_multi(lua),
         })?;
