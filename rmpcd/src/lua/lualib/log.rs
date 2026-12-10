@@ -15,34 +15,34 @@ fn lua_location(lua: &Lua) -> (String, isize) {
 pub fn create(lua: &Lua) -> Result<Table> {
     let tbl = lua.create_table()?;
 
-    let log_info = lua.create_function(|lua, str: String| {
+    let log_info = lua.create_function(|lua, str: mlua::String| {
         let (src, line) = lua_location(lua);
         let src = src.trim_start_matches('@');
-        info!("{src}:{line}: {str}");
+        info!("{src}:{line}: {}", str.display());
         Ok(())
     })?;
-    let log_error = lua.create_function(|lua, str: String| {
+    let log_error = lua.create_function(|lua, str: mlua::String| {
         let (src, line) = lua_location(lua);
         let src = src.trim_start_matches('@');
-        error!("{src}:{line}: {str}");
+        error!("{src}:{line}: {}", str.display());
         Ok(())
     })?;
-    let log_debug = lua.create_function(|lua, str: String| {
+    let log_debug = lua.create_function(|lua, str: mlua::String| {
         let (src, line) = lua_location(lua);
         let src = src.trim_start_matches('@');
-        debug!("{src}:{line}: {str}");
+        debug!("{src}:{line}: {}", str.display());
         Ok(())
     })?;
-    let log_warn = lua.create_function(|lua, str: String| {
+    let log_warn = lua.create_function(|lua, str: mlua::String| {
         let (src, line) = lua_location(lua);
         let src = src.trim_start_matches('@');
-        warn!("{src}:{line}: {str}");
+        warn!("{src}:{line}: {}", str.display());
         Ok(())
     })?;
-    let log_trace = lua.create_function(|lua, str: String| {
+    let log_trace = lua.create_function(|lua, str: mlua::String| {
         let (src, line) = lua_location(lua);
         let src = src.trim_start_matches('@');
-        trace!("{src}:{line}: {str}");
+        trace!("{src}:{line}: {}", str.display());
         Ok(())
     })?;
 

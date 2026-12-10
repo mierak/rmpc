@@ -29,13 +29,6 @@ function fs.create_dir(path) end
 ---@return string|nil # Error message if any
 function fs.write(path, contents) end
 
----Write a string to a file
----@param path string File path
----@param contents string Content to write
----@return boolean # Whether the call was successful
----@return string|nil # Error message if any
-function fs.write_str(path, contents) end
-
 ---Read raw bytes from a file
 ---@param path string File path
 ---@return string|nil # Raw bytes if successful

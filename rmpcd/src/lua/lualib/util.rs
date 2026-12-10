@@ -38,8 +38,8 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
         }
     })?;
 
-    let json_decode = lua.create_function(|lua, text: String| {
-        let json = match serde_json::from_str::<serde_json::Value>(&text) {
+    let json_decode = lua.create_function(|lua, text: mlua::String| {
+        let json = match serde_json::from_slice::<serde_json::Value>(&text.as_bytes()) {
             Ok(json) => json,
             Err(err) => return (Value::Nil, err.to_string()).into_lua_multi(lua),
         };
