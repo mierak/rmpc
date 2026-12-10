@@ -19,7 +19,7 @@ function sync.set_timeout(timeout_ms, callback) end
 
 ---Schedule a function to run repeatedly with an interval. Runs the callback immediately, then every
 ---interval
----@param interval_ms integer Interval in milliseconds
+---@param interval_ms integer Interval in milliseconds, must be greater than 0
 ---@param callback fun(handle: TimeoutHandle) A function to run every interval tick
 ---@return TimeoutHandle # A handle to the interval, call handle:cancel() to cancel the interval
 function sync.set_interval(interval_ms, callback) end

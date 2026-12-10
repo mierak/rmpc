@@ -1,5 +1,9 @@
 use mlua::{ExternalResult, Function, IntoLua, IntoLuaMulti, Lua, Table, Value, Variadic};
-use tokio::{select, sync::mpsc::UnboundedSender};
+use tokio::{
+    select,
+    sync::{mpsc::UnboundedSender, oneshot},
+    time::MissedTickBehavior,
+};
 use tokio_util::sync::CancellationToken;
 use tracing::trace;
 
@@ -24,7 +28,7 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
                 select! {
                     () = sleep => {
                         trace!("Timeout expired");
-                        tx.send_safe(PluginEvent::Callback { func, args: None });
+                        tx.send_safe(PluginEvent::Callback { func, args: None, done: None });
                     }
                     () = token.cancelled() => {
                         trace!("Timeout cancelled");
@@ -38,6 +42,11 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
 
     let interval = lua.create_async_function(
         async |lua, (timeout, func): (u64, Function)| -> mlua::Result<TimeoutHandle> {
+            if timeout == 0 {
+                return Err(mlua::Error::runtime(
+                    "set_interval: interval_ms must be greater than 0",
+                ));
+            }
             let token = CancellationToken::new();
             let handle = TimeoutHandle { token: token.clone() };
 
@@ -52,19 +61,26 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
             tokio::spawn(async move {
                 let mut interval =
                     tokio::time::interval(tokio::time::Duration::from_millis(timeout));
+                interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
                 loop {
                     select! {
-                        _ = interval.tick() => {
-                            trace!("Interval tick");
-                            tx.send_safe(PluginEvent::Callback {
-                                func: func.clone(),
-                                args: Some(handle_clone.clone())
-                            });
-                        }
+                        biased;
                         () = token.cancelled() => {
                             trace!("Interval cancelled");
                             break;
                         }
+                        _ = interval.tick() => {}
+                    }
+
+                    trace!("Interval tick");
+                    let (done_tx, done_rx) = oneshot::channel();
+                    tx.send_safe(PluginEvent::Callback {
+                        func: func.clone(),
+                        args: Some(handle_clone.clone()),
+                        done: Some(done_tx),
+                    });
+                    if done_rx.await.is_err() {
+                        break;
                     }
                 }
             });
@@ -101,7 +117,7 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
                     select! {
                         () = sleep => {
                             trace!(?args, "Debounce fired");
-                            tx.send_safe(PluginEvent::Callback { func, args });
+                            tx.send_safe(PluginEvent::Callback { func, args, done: None });
                         }
                         () = new_token.cancelled() => {
                             trace!("Debounce cancelled");

@@ -3,7 +3,10 @@ use std::collections::HashSet;
 use anyhow::Result;
 use mlua::{IntoLua, Lua, LuaSerdeExt};
 use rmpc_mpd::commands::IdleEvent;
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::{
+    mpsc::{UnboundedReceiver, UnboundedSender},
+    oneshot,
+};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, trace};
 
@@ -29,6 +32,7 @@ pub enum PluginEvent {
     Callback {
         func: mlua::Function,
         args: Option<mlua::MultiValue>,
+        done: Option<oneshot::Sender<()>>,
     },
     SocketData {
         func: mlua::Function,
@@ -117,11 +121,14 @@ impl LuaPlugin {
         event: PluginEvent,
     ) -> Result<bool> {
         match event {
-            PluginEvent::Callback { func, args } => {
+            PluginEvent::Callback { func, args, done } => {
                 trace!(name, "Running plugin callback");
 
                 if let Err(err) = func.call_async::<()>(args.unwrap_or_default()).await {
                     error!("Failed to call plugin callback for song change\n{err}");
+                }
+                if let Some(done) = done {
+                    let _ = done.send(());
                 }
             }
             PluginEvent::SocketData { func, data, token } => {
