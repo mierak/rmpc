@@ -1,7 +1,4 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::Arc;
 
 use anyhow::Result;
 use rmpc_mpd::{
@@ -14,6 +11,7 @@ use tokio::{
         RwLock,
         mpsc::{UnboundedReceiver, UnboundedSender},
     },
+    task::JoinHandle,
     time::MissedTickBehavior,
 };
 use tracing::{error, info, trace, warn};
@@ -32,8 +30,6 @@ use crate::{
     mpris::Change,
 };
 
-static IS_PLAYING: AtomicBool = AtomicBool::new(false);
-
 #[allow(clippy::too_many_arguments)]
 pub async fn init(
     client: Arc<AsyncClient>,
@@ -51,8 +47,9 @@ pub async fn init(
         tokio::spawn(async move { plugin::init_plugin_loop(rx, plugin_store).await });
     tx.send_safe(PluginsEvent::Start);
 
+    let mut poll_task = None;
     let initially_playing = ctx.read().await.status.state == State::Play;
-    set_playing(initially_playing, &client, &app_ev_tx, &mut inhibitor).await;
+    set_playing(initially_playing, &client, &app_ev_tx, &mut inhibitor, &mut poll_task).await;
 
     let mut change_buffer = Vec::new();
 
@@ -145,6 +142,7 @@ pub async fn init(
                         &client,
                         &app_ev_tx,
                         &mut inhibitor,
+                        &mut poll_task,
                     )
                     .await;
                 }
@@ -257,7 +255,7 @@ pub async fn init(
         }
     }
 
-    inhibitor.set(false).await;
+    set_playing(false, &client, &app_ev_tx, &mut inhibitor, &mut poll_task).await;
 
     trace!("Waiting for plugin loop to finish...");
 
@@ -287,25 +285,26 @@ async fn set_playing(
     client: &Arc<AsyncClient>,
     tx: &UnboundedSender<AppEvent>,
     inhibitor: &mut IdleInhibitor,
+    poll_task: &mut Option<JoinHandle<()>>,
 ) {
+    if let Some(task) = poll_task.take() {
+        task.abort();
+    }
     if playing {
-        start_update_loop(client.clone(), tx.clone());
-    } else {
-        IS_PLAYING.store(false, Ordering::Relaxed);
+        *poll_task = Some(start_update_loop(client.clone(), tx.clone()));
     }
     inhibitor.set(playing).await;
 }
 
-pub fn start_update_loop(client: Arc<AsyncClient>, tx: UnboundedSender<AppEvent>) {
-    IS_PLAYING.store(true, Ordering::Relaxed);
+pub fn start_update_loop(
+    client: Arc<AsyncClient>,
+    tx: UnboundedSender<AppEvent>,
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
         interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             interval.tick().await;
-            if !IS_PLAYING.load(Ordering::Relaxed) {
-                break;
-            }
             trace!("Tick: checking status...");
 
             match client.run(|c| c.get_status()).await {
@@ -313,5 +312,5 @@ pub fn start_update_loop(client: Arc<AsyncClient>, tx: UnboundedSender<AppEvent>
                 Err(err) => error!(err = ?err, "Failed to get status in tick"),
             }
         }
-    });
+    })
 }
