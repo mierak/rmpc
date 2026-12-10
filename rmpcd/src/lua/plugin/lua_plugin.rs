@@ -208,7 +208,10 @@ impl LuaPlugin {
                 }
             }
             PluginEvent::Shutdown => {
-                let func: Option<mlua::Function> = state.get(ON_SHUTDOWN)?;
+                let func = state
+                    .get::<Option<mlua::Function>>(ON_SHUTDOWN)
+                    .inspect_err(|err| error!("Failed to get plugin shutdown callback\n{err}"))
+                    .unwrap_or_default();
 
                 if let Some(func) = func {
                     debug!(name, "Running plugin shutdown callback");

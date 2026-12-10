@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use std::time::Duration;
 
 use anyhow::Result;
 use rmpc_mpd::commands::IdleEvent;
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::{sync::mpsc::UnboundedReceiver, time::Instant};
 
 use crate::{
     ext::SenderExt,
@@ -11,6 +11,8 @@ use crate::{
         plugin::{LuaPlugin, PluginStore, lua_plugin::PluginEvent, triggers::Triggers},
     },
 };
+
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(derive_more::Debug, Clone)]
 #[allow(clippy::large_enum_variant)]

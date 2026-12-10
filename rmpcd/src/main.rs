@@ -199,7 +199,12 @@ async fn run(instance: Option<String>) -> Result<()> {
     let _log_guards = init_logging("debug", true)?;
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::broadcast::channel::<()>(1);
+    let mut shutdown_requested = false;
     ctrlc::set_handler(move || {
+        if shutdown_requested {
+            std::process::exit(1);
+        }
+        shutdown_requested = true;
         let _ = shutdown_tx.send(());
     })?;
 
