@@ -5,7 +5,7 @@ use rmpc_shared::version::Version;
 use serde::{Deserialize, Serialize};
 use serde_with::{DisplayFromStr, serde_as};
 use sha2::{Digest, Sha256};
-use tracing::{debug, trace};
+use tracing::{debug, trace, warn};
 
 use crate::paths::Paths;
 
@@ -65,12 +65,9 @@ pub fn eject_inner(fs: &impl FileSystem, data_dir: &Path) -> Result<PathBuf> {
             for file in manifest.files {
                 let path = data_dir.join(&file);
                 trace!(path = ?path.display(), "Removing old lua type definition file");
-                fs.remove_file(&path).with_context(|| {
-                    format!(
-                        "Failed to remove existing lua type definition file at '{}'",
-                        path.display()
-                    )
-                })?;
+                if let Err(err) = fs.remove_file(&path) {
+                    warn!(?err, path = ?path.display(), "Failed to remove old lua type definition file");
+                }
             }
 
             eject_type_defs(fs, crate_version, hash, &data_dir)
