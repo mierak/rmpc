@@ -123,6 +123,16 @@ pub async fn init(
                     change_buffer.push(Change::Metadata);
                 }
 
+                if ro_status.volume != new_status.volume {
+                    change_buffer.push(Change::Volume);
+                }
+                if ro_status.repeat != new_status.repeat || ro_status.single != new_status.single {
+                    change_buffer.push(Change::LoopStatus);
+                }
+                if ro_status.random != new_status.random {
+                    change_buffer.push(Change::Shuffle);
+                }
+
                 if ro_status.state != new_status.state {
                     tx.send_safe(PluginsEvent::StateChange {
                         old: ro_status.clone().into(),
@@ -217,21 +227,11 @@ pub async fn init(
                             }
                         }
                         IdleEvent::Playlist => {
-                            let new_queue = match client.run(|c| c.playlist_info()).await {
-                                Ok(queue) => queue,
-                                Err(err) => {
-                                    error!(err = ?err, "Failed to get queue");
-                                    continue;
-                                }
-                            };
-                            ctx.write().await.queue = new_queue.unwrap_or_default();
-                            if let Some(tx) = &mpris_tx {
-                                tx.send_safe(Change::Queue);
-                            }
+                            refresh_queue(&client, &ctx, mpris_tx.as_ref()).await;
                         }
                         IdleEvent::Message => {
                             let messages = match client.run(|c| c.read_messages()).await {
-                                Ok(messages) => messages.0.into_iter().collect(),
+                                Ok(messages) => messages.0,
                                 Err(err) => {
                                     error!(err = ?err, "Failed to read messages");
                                     continue;
@@ -248,6 +248,11 @@ pub async fn init(
             }
             AppEvent::Reconnected => {
                 tx.send_safe(PluginsEvent::Reconnect);
+                match client.run(|c| c.get_status()).await {
+                    Ok(status) => app_ev_tx.send_safe(AppEvent::StatusUpdate(status)),
+                    Err(err) => error!(err = ?err, "Failed to get status after reconnect"),
+                }
+                refresh_queue(&client, &ctx, mpris_tx.as_ref()).await;
             }
         }
     }
@@ -259,6 +264,22 @@ pub async fn init(
     plugin_handle.await??;
 
     Ok(())
+}
+
+async fn refresh_queue(
+    client: &Arc<AsyncClient>,
+    ctx: &Arc<RwLock<Ctx>>,
+    mpris_tx: Option<&UnboundedSender<Change>>,
+) {
+    match client.run(|c| c.playlist_info()).await {
+        Ok(queue) => {
+            ctx.write().await.queue = queue.unwrap_or_default();
+            if let Some(tx) = mpris_tx {
+                tx.send_safe(Change::Queue);
+            }
+        }
+        Err(err) => error!(err = ?err, "Failed to get queue"),
+    }
 }
 
 async fn set_playing(
