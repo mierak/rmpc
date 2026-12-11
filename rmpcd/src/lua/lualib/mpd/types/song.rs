@@ -76,7 +76,7 @@ impl From<MpdSong> for Song {
             showmovement: value
                 .metadata
                 .remove("showmovement")
-                .and_then(|v| v.first().parse::<bool>().ok()),
+                .map(|v| v.first().parse::<i8>().is_ok_and(|v| v != 0)),
             location: value.metadata.remove("location").to_metadata_tag(),
             grouping: value.metadata.remove("grouping").to_metadata_tag(),
             comment: value.metadata.remove("comment").to_metadata_tag(),
@@ -133,7 +133,7 @@ impl From<&MpdSong> for Song {
             showmovement: value
                 .metadata
                 .get("showmovement")
-                .and_then(|v| v.first().parse::<bool>().ok()),
+                .map(|v| v.first().parse::<i8>().is_ok_and(|v| v != 0)),
             location: value.metadata.get("location").to_metadata_tag(),
             grouping: value.metadata.get("grouping").to_metadata_tag(),
             comment: value.metadata.get("comment").to_metadata_tag(),
