@@ -3,6 +3,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use mlua::{IntoLuaMulti, Lua, LuaSerdeExt, Table, Value};
 use rmpc_mpd::{
+    errors::MpdError,
     filter::{Filter, Tag},
     mpd_client::MpdClient,
 };
@@ -46,6 +47,7 @@ pub fn create(lua: &Lua, client: &Arc<AsyncClient>) -> Result<Table> {
         async move {
             match client.run(move |c| c.albumart(&uri)).await {
                 Ok(data) => data.map(|d| lua.create_string(d)).transpose()?.into_lua_multi(&lua),
+                Err(MpdError::Mpd(err)) if err.is_no_exist() => Value::Nil.into_lua_multi(&lua),
                 Err(err) => {
                     tracing::error!(err = ?err, "Failed to get album art");
                     (Value::Nil, Some(err.to_string())).into_lua_multi(&lua)
@@ -60,6 +62,7 @@ pub fn create(lua: &Lua, client: &Arc<AsyncClient>) -> Result<Table> {
         async move {
             match client.run(move |c| c.read_picture(&uri)).await {
                 Ok(data) => data.map(|d| lua.create_string(d)).transpose()?.into_lua_multi(&lua),
+                Err(MpdError::Mpd(err)) if err.is_no_exist() => Value::Nil.into_lua_multi(&lua),
                 Err(err) => {
                     tracing::error!(err = ?err, "Failed to read picture");
                     (Value::Nil, Some(err.to_string())).into_lua_multi(&lua)
@@ -88,6 +91,7 @@ pub fn create(lua: &Lua, client: &Arc<AsyncClient>) -> Result<Table> {
         async move {
             match client.run(move |c| c.playlist_id(id)).await {
                 Ok(song) => song.map(Song::from).into_lua_multi(&lua),
+                Err(MpdError::Mpd(err)) if err.is_no_exist() => Value::Nil.into_lua_multi(&lua),
                 Err(err) => {
                     tracing::error!(err = ?err, "Failed to get song by id");
                     (Value::Nil, Some(err.to_string())).into_lua_multi(&lua)

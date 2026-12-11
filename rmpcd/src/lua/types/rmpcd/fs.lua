@@ -6,7 +6,7 @@ local fs = {}
 
 ---Check whether a file or directory exists
 ---@param path string Path to check
----@return boolean # true if the path exists
+---@return boolean|nil # true if the path exists, nil on error
 ---@return string|nil # Error message if any
 function fs.exists(path) end
 

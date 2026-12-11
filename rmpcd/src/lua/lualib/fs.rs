@@ -10,7 +10,7 @@ pub fn create(lua: &Lua) -> mlua::Result<Table> {
                 Ok(exists) => exists.into_lua_multi(&lua),
                 Err(err) => {
                     error!(err = ?err, path, "Failed to check if file exists");
-                    (false, err.to_string()).into_lua_multi(&lua)
+                    (Value::Nil, err.to_string()).into_lua_multi(&lua)
                 }
             }
         })?;

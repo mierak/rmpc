@@ -16,7 +16,7 @@ function mpd.get_song(uri) end
 
 ---Get song by its ID in the current queue
 ---@param id integer Song ID
----@return QueuedSong|nil # The song object if found
+---@return QueuedSong|nil # The song object, nil if no song in the queue has this ID
 ---@return string|nil # Error message if any
 function mpd.get_song_by_id(id) end
 
@@ -160,13 +160,13 @@ function mpd.get_status() end
 ---Get song's album art by searching the song's directory for cover.png, cover.jpg, cover.jxl or
 ---cover.webp. The exact list depends on the MPD version
 ---@param uri string The song URI
----@return string|nil # Raw bytes of the image if successful
----@return string|nil # Error message if any, also set when no cover file exists
+---@return string|nil # Raw bytes of the image if successful, nil if MPD found no cover file
+---@return string|nil # Error message if any
 function mpd.album_art(uri) end
 
 ---Get song's embedded image
 ---@param uri string The song URI
----@return string|nil # Raw bytes of the image if successful, nil if the song has none
+---@return string|nil # Raw bytes of the image if successful, nil if the song has none or does not exist
 ---@return string|nil # Error message if any
 function mpd.read_picture(uri) end
 
