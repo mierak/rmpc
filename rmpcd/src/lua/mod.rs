@@ -40,6 +40,7 @@ pub fn create(
     }
 
     let rmpcd = lua.create_table()?;
+    rmpcd.raw_set("version", env!("CARGO_PKG_VERSION"))?;
     lua.globals().raw_set("rmpcd", &rmpcd)?;
 
     install_lib(&lua, client, plugins)?;

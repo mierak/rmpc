@@ -1,12 +1,15 @@
 ---@alias IdleEvent "player" | "mixer" | "options" | "playlist" | "database" | "update" | "stored_playlist" | "sticker" | "subscription" | "output" | "partition" | "message" | "neighbor" | "mount"
 
 ---@class RmpcdGlobal
+---@field version string Current rmpcd version
 ---@field install fun(path: string): RmpcdPluginHandle<table>
 ---@field install fun(spec: RmpcdPluginSpec): RmpcdPluginHandle<table>
 
 ---@class RmpcdPluginSpec
 ---@field url string
----@field branch string | nil
+---@field branch string | nil Branch to follow
+---@field tag string | nil Tag to pin the plugin to
+---@field commit string | nil Commit sha (at least 7 characters) to pin the plugin to
 
 ---@generic Args
 ---@class RmpcdPluginHandle<Args>

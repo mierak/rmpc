@@ -288,7 +288,7 @@ pub async fn run_upgrade(specs: Vec<RemotePluginSpec>, lockfile: &mut Lockfile) 
 
         if let Err(err) = run_inner(spec, lockfile, Resolution::Latest).await {
             tracing::error!(url, "Failed to update plugin");
-            tracing::error!("{err}");
+            tracing::error!("{err:#}");
         }
     }
 
@@ -371,10 +371,16 @@ async fn resolve_and_read(
             .and_then(|entry| locked_rev_for_spec(entry, &spec, plugin_name)),
     };
 
-    let target_rev =
-        get_target_rev(target_dir, spec.branch.as_deref(), &current_rev, locked_rev.as_deref())
-            .await
-            .context("Failed to get target revision")?;
+    let pin = spec.pin();
+    let target_rev = get_target_rev(
+        target_dir,
+        spec.branch.as_deref(),
+        pin.as_deref(),
+        &current_rev,
+        locked_rev.as_deref(),
+    )
+    .await
+    .context("Failed to get target revision")?;
 
     if current_rev == target_rev {
         tracing::debug!(plugin_name, "Plugin is already at up to date");
@@ -389,7 +395,7 @@ async fn resolve_and_read(
         .inspect_err(|err| tracing::error!("Failed to read plugin manifest: {err}"))?;
 
     tracing::info!("Successfully added plugin: {}", manifest.name);
-    lockfile.record(plugin_name.to_owned(), spec.branch, spec.url, target_rev);
+    lockfile.record(plugin_name.to_owned(), spec.branch, pin, spec.url, target_rev);
 
     Ok(AddResult { manifest, plugin_dir: target_dir.to_path_buf() })
 }
@@ -397,6 +403,7 @@ async fn resolve_and_read(
 async fn get_target_rev(
     repo_dir: &Path,
     branch: Option<&str>,
+    pin: Option<&str>,
     current_rev: &str,
     locked_rev: Option<&str>,
 ) -> Result<String> {
@@ -408,6 +415,12 @@ async fn get_target_rev(
         }
         None => {
             Git::fetch(repo_dir, None).await.context("Failed to fetch plugin updates")?;
+            if let Some(pin) = pin {
+                return Git::rev(repo_dir, &format!("{pin}^{{commit}}"))
+                    .await
+                    .with_context(|| format!("Failed to resolve '{pin}'"));
+            }
+
             let branch = match branch {
                 Some(branch) => branch.to_string(),
                 None => {
@@ -468,6 +481,17 @@ fn locked_rev_for_spec(
             locked = ?entry.branch,
             configured = ?spec.branch,
             "Plugin branch changed since it was locked, re-resolving"
+        );
+        return None;
+    }
+
+    let pin = spec.pin();
+    if entry.pin != pin {
+        tracing::info!(
+            plugin = plugin_name,
+            locked = ?entry.pin,
+            configured = ?pin,
+            "Plugin tag or commit changed since it was locked, re-resolving"
         );
         return None;
     }

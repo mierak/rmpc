@@ -9,6 +9,7 @@ use crate::paths::Paths;
 pub struct LockfileEntry {
     pub url: String,
     pub branch: Option<String>,
+    pub pin: Option<String>,
     pub rev: String,
 }
 
@@ -59,8 +60,15 @@ impl Lockfile {
         self.inner.get(name)
     }
 
-    pub fn record(&mut self, name: String, branch: Option<String>, url: String, rev: String) {
-        let entry = LockfileEntry { url, branch, rev };
+    pub fn record(
+        &mut self,
+        name: String,
+        branch: Option<String>,
+        pin: Option<String>,
+        url: String,
+        rev: String,
+    ) {
+        let entry = LockfileEntry { url, branch, pin, rev };
         if self.inner.get(&name).is_some_and(|e| *e == entry) {
             return;
         }

@@ -20,7 +20,7 @@ impl Git {
 
     pub async fn fetch(repo_dir: &Path, branch: Option<&str>) -> Result<()> {
         let mut git = Self::default();
-        git.arg("fetch").current_dir(repo_dir);
+        git.args(["fetch", "--tags", "--force"]).current_dir(repo_dir);
         if let Some(branch) = branch {
             git.args(["origin", branch]);
         }
