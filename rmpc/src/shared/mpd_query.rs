@@ -2,7 +2,7 @@ use std::{any::Any, collections::HashMap, sync::Arc};
 
 use anyhow::Result;
 use bon::Builder;
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use ratatui::{style::Style, widgets::ListItem};
 use rmpc_mpd::{
     client::Client,

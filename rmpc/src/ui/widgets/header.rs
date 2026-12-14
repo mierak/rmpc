@@ -1,4 +1,4 @@
-use either::Either;
+use itertools::Either;
 use ratatui::{
     prelude::{Constraint, Layout},
     style::Style,

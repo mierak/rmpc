@@ -15,12 +15,12 @@ rmpc-mpd = { path = "rmpc-mpd", version = "0.0.1" }
 rmpc-shared = { path = "rmpc-shared", version = "0.0.1" }
 
 clap ={ version = "4.5.56", features = ["derive", "cargo", "string" ] }
-strum = { version = "0.27.2", features = ["derive"] }
+strum = { version = "0.28", features = ["derive"] }
 serde = { version = "1.0.228", features = ["derive"] }
 log = { version = "0.4.29", features = ["kv"] }
 anyhow = "1.0.100"
 itertools = "0.14.0"
-rand = "0.9.2"
+fastrand = "2"
 sha2 = "0.10.9"
 
 # dev
@@ -38,12 +38,11 @@ bitflags = { version = "2.10.0", features = ["serde"] }
 bon = "3.8.2"
 jiff = { version = "1", features = ["serde"] }
 color_quant = "1.1.0"
-crossbeam = "0.8.4"
+crossbeam-channel = "0.5"
 crossterm = { version = "0.29.0", features = ["serde", "osc52"] }
 ctrlc = { version = "3.5.2", features = ["termination"] }
 derive_more = { version = "2.1.1", features = ["into_iterator", "into", "as_ref", "display", "deref", "debug"] }
 dialoguer = { version = "0.12.0", default-features = false }
-either = "1.15.0"
 enum-map = "2.7.3"
 flate2 = { version = "1.1.8" }
 flexi_logger = "0.32.0"
@@ -60,8 +59,7 @@ serde_json = "1.0.149"
 serde_path_to_error = "0.1.20"
 serde_with = { version = "3.16.1", default-features = false, features = ["macros"] }
 serde-saphyr = "2.0.0"
-socket2 = { version = "0.5", features = ["all"] }
-sysinfo = "0.38.0"
+socket2 = { version = "0.6", features = ["all"] }
 textwrap = "0.16.2"
 thiserror = "2.0.18"
 tokio = { version = "1.49.0", features = ["full", "tracing"] }

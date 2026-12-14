@@ -10,7 +10,6 @@ use anyhow::{Context, Result, anyhow};
 use ratatui::layout::Rect;
 use rustix::path::Arg;
 use serde::Serialize;
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 
 use super::Backend;
 use crate::{
@@ -179,15 +178,11 @@ impl UeberzugDaemon {
     }
 
     fn is_daemon_running(pid: Pid) -> bool {
-        let mut system = System::new();
-        let infopid = sysinfo::Pid::from_u32(pid.0 as u32);
-        system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[infopid]),
-            true,
-            ProcessRefreshKind::everything(),
-        );
-
-        system.process(infopid).is_some()
+        // Signal 0 only checks for existence; EPERM means it exists but is
+        // owned by another user.
+        rustix::process::Pid::from_raw(pid.0).is_some_and(|pid| {
+            !matches!(rustix::process::test_kill_process(pid), Err(rustix::io::Errno::SRCH))
+        })
     }
 
     fn spawn_daemon(&self) -> Result<(Pid, Child)> {

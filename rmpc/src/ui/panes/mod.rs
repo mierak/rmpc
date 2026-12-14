@@ -7,9 +7,8 @@ use album_art::AlbumArtPane;
 use anyhow::{Context, Result};
 use cava::CavaPane;
 use directories::DirectoriesPane;
-use either::Either;
 use header::HeaderPane;
-use itertools::Itertools;
+use itertools::{Either, Itertools};
 use lyrics::LyricsPane;
 use playlists::PlaylistsPane;
 use progress_bar::ProgressBarPane;
@@ -997,7 +996,7 @@ impl SizedPaneOrSplit {
 mod format_tests {
     use std::{collections::HashMap, time::Duration};
 
-    use either::Either;
+    use itertools::Either;
     use ratatui::{style::Style, text::Span};
     use rmpc_mpd::commands::{Song, State, Status, Volume, status::OnOffOneshot};
     use rstest::rstest;
@@ -1321,8 +1320,8 @@ mod format_tests {
                 result,
                 Some(match expected {
                     Either::Left(value) =>
-                        either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(value)),
-                    Either::Right(values) => either::Either::<Span<'_>, Vec<Span<'_>>>::Right(
+                        itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(value)),
+                    Either::Right(values) => itertools::Either::<Span<'_>, Vec<Span<'_>>>::Right(
                         values.into_iter().map(Span::raw).collect()
                     ),
                 })
@@ -1576,7 +1575,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
             );
         }
 
@@ -1610,7 +1609,9 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("S/PDIF+my_fifo")))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(
+                    "S/PDIF+my_fifo"
+                )))
             );
         }
 
@@ -1633,7 +1634,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("no output")))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("no output")))
             );
         }
 
@@ -1666,7 +1667,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
             );
         }
 
@@ -1692,7 +1693,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("S/PDIF")))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("S/PDIF")))
             );
         }
 
@@ -1716,7 +1717,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("")))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("")))
             );
         }
 
@@ -1733,7 +1734,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("upstairs off")))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("upstairs off")))
             );
         }
 
@@ -1757,7 +1758,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("?")))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("?")))
             );
         }
 
@@ -1782,7 +1783,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("default")))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw("default")))
             );
         }
 
@@ -1860,7 +1861,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
             );
         }
 
@@ -1888,7 +1889,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
             );
         }
 
@@ -1925,7 +1926,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected)))
             );
         }
 
@@ -1961,7 +1962,7 @@ mod format_tests {
 
             assert_eq!(
                 result,
-                Some(either::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected_label)))
+                Some(itertools::Either::<Span<'_>, Vec<Span<'_>>>::Left(Span::raw(expected_label)))
             );
         }
 

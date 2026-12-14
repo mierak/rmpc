@@ -1,7 +1,7 @@
 use std::{cmp::Reverse, collections::BinaryHeap, time::Duration};
 
 use anyhow::Result;
-use crossbeam::channel::{Receiver, Sender, after, never, select_biased, unbounded};
+use crossbeam_channel::{Receiver, Sender, after, never, select_biased, unbounded};
 use time_provider::{DefaultTimeProvider, TimeProvider};
 
 use self::{job::Job, repeated_job::RepeatedJob};

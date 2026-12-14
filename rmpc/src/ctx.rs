@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use bon::bon;
-use crossbeam::channel::{SendError, Sender, bounded};
+use crossbeam_channel::{SendError, Sender, bounded};
 use rmpc_mpd::{
     client::Client,
     commands::{Song, State, Status},

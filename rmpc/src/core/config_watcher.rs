@@ -1,7 +1,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use notify_debouncer_full::{
     DebounceEventResult,
     Debouncer,

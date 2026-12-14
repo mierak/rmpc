@@ -1,7 +1,7 @@
 use std::{io::Write, sync::Arc};
 
 use anyhow::Result;
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use ratatui::{layout::Rect, prelude::IntoCrossterm};
 
 use super::{

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use either::Either;
+use itertools::Either;
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
