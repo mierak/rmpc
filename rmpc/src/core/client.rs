@@ -10,10 +10,7 @@ use std::{
 };
 
 use anyhow::Result;
-use crossbeam::{
-    channel::{Receiver, Sender, bounded},
-    select,
-};
+use crossbeam_channel::{Receiver, Sender, bounded, select};
 use drop_guard::ClientDropGuard;
 use rmpc_mpd::{
     client::Client,
@@ -286,7 +283,7 @@ fn client_task(
 mod drop_guard {
     use std::ops::DerefMut;
 
-    use crossbeam::channel::Sender;
+    use crossbeam_channel::Sender;
     use rmpc_mpd::client::Client;
 
     #[derive(Debug)]

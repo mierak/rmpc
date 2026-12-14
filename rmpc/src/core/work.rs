@@ -4,7 +4,7 @@ use std::{
 };
 
 use anyhow::Result;
-use crossbeam::channel::{Receiver, Sender};
+use crossbeam_channel::{Receiver, Sender};
 
 use crate::{
     config::{Config, cli_config::CliConfig},

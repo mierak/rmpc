@@ -157,7 +157,7 @@ mod on_idle_event {
     }
 
     mod browsing_songs {
-        use crossbeam::channel::{Receiver, Sender};
+        use crossbeam_channel::{Receiver, Sender};
 
         use super::*;
         use crate::{

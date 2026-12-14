@@ -182,7 +182,7 @@ impl KeyResolver {
 mod test {
     use std::collections::HashMap;
 
-    use crossbeam::channel::{Receiver, RecvTimeoutError, Sender};
+    use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
     use crossterm::event::{KeyCode, KeyModifiers};
     use rstest::rstest;
 

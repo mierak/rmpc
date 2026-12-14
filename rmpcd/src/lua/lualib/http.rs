@@ -10,6 +10,10 @@ const USER_AGENT: &str = concat!("rmpcd/", env!("CARGO_PKG_VERSION"));
 pub fn create(lua: &Lua) -> mlua::Result<Table> {
     let tbl = lua.create_table()?;
 
+    // reqwest is built without a bundled crypto provider; use ring. Fails only
+    // if a provider was already installed, which is fine.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     let client = reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(DEFAULT_TIMEOUT)

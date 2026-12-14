@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use flexi_logger::{FileSpec, FlexiLoggerError, LoggerHandle};
 
 use super::events::Level;
