@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use crossbeam::channel::unbounded;
+use crossbeam_channel::unbounded;
 use ctx::Ctx;
 use log::info;
 use rmpc_mpd::{
@@ -341,7 +341,7 @@ fn main() -> Result<()> {
                 false,
             )?;
             client.set_read_timeout(None)?;
-            let (sender, _receiver) = crossbeam::channel::unbounded();
+            let (sender, _receiver) = crossbeam_channel::unbounded();
             result(&sender, &mut client)?;
         }
         None => {

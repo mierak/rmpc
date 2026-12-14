@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::{Result, bail};
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use itertools::Itertools;
 use rmpc_mpd::{
     client::Client,

@@ -2,7 +2,7 @@ use std::{io::Write, os::unix::net::UnixStream, path::PathBuf, time::Duration};
 
 use anyhow::Result;
 use commands::query_tab::QueryCommand;
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use in_flight_ipc::{InFlightIpcCommand, IpcCommandError};
 use ipc_stream::IpcStream;
 use itertools::Itertools;

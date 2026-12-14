@@ -1,5 +1,5 @@
 use anyhow::Result;
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use crossterm::event::KeyEvent;
 use serde::{Deserialize, Serialize};
 

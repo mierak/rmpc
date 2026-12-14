@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod remote_ipc_tests {
-    use crossbeam::channel::{self, Receiver, Sender};
+    use crossbeam_channel::{Receiver, Sender};
     use crossterm::event::KeyCode;
 
     use crate::{
@@ -16,8 +16,8 @@ mod remote_ipc_tests {
     };
 
     fn setup_test() -> (Sender<AppEvent>, Receiver<AppEvent>, Sender<WorkRequest>, Config) {
-        let (event_tx, event_rx) = channel::unbounded();
-        let (work_tx, _work_rx) = channel::unbounded();
+        let (event_tx, event_rx) = crossbeam_channel::unbounded();
+        let (work_tx, _work_rx) = crossbeam_channel::unbounded();
         let config = Config::default();
         (event_tx, event_rx, work_tx, config)
     }

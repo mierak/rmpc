@@ -10,7 +10,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, bail};
-use crossbeam::channel::{Receiver, RecvError, Sender, TrySendError};
+use crossbeam_channel::{Receiver, RecvError, Sender, TrySendError};
 use crossterm::{
     cursor::{MoveTo, RestorePosition, SavePosition},
     queue,
@@ -68,7 +68,7 @@ impl CavaPane {
             area: Rect::default(),
             handle: None,
             is_modal_open: false,
-            command_channel: crossbeam::channel::bounded(0),
+            command_channel: crossbeam_channel::bounded(0),
         }
     }
 
@@ -215,7 +215,7 @@ impl CavaPane {
             let process = CavaProcess::new(bars, bar_height, cava_config.clone())?;
 
             'inner: loop {
-                crossbeam::select! {
+                crossbeam_channel::select! {
                     recv(process.frame_rx) -> frame => {
                         let Ok(columns) = frame else {
                             log::warn!("Cava reader thread has finished, stopping cava loop");
@@ -457,7 +457,7 @@ impl Drop for CavaProcess {
 
 impl CavaProcess {
     fn new(bars: u16, height: u16, cava_config: Cava) -> Result<Self> {
-        let (frame_tx, frame_rx) = crossbeam::channel::bounded::<Vec<f32>>(1);
+        let (frame_tx, frame_rx) = crossbeam_channel::bounded::<Vec<f32>>(1);
         let child = Arc::new(Mutex::new(None));
         let child_clone = Arc::clone(&child);
         let running = Arc::new(AtomicBool::new(true));
@@ -664,7 +664,7 @@ mod tests {
         let mut pane = CavaPane::new(&ctx);
         pane.area = Rect::new(0, 0, 10, 5);
         let receiver = pane.command_channel.1.clone();
-        let (got_tx, got_rx) = crossbeam::channel::unbounded();
+        let (got_tx, got_rx) = crossbeam_channel::unbounded();
         pane.handle = Some(std::thread::spawn(move || {
             got_tx.send(format!("{:?}", receiver.recv()?)).ok();
             Ok(())

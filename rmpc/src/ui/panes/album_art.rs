@@ -135,7 +135,7 @@ impl Pane for AlbumArtPane {
 mod tests {
     use std::time::Duration;
 
-    use crossbeam::channel::{Receiver, RecvTimeoutError, Sender};
+    use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
     use rmpc_mpd::commands::{Song, State};
     use rstest::rstest;
 

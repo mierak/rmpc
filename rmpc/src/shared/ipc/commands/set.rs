@@ -1,5 +1,5 @@
 use anyhow::Result;
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use serde::{Deserialize, Serialize};
 
 use crate::{
