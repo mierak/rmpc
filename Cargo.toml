@@ -46,7 +46,7 @@ dialoguer = { version = "0.12.0", default-features = false }
 enum-map = "2.7.3"
 flate2 = { version = "1.1.8" }
 flexi_logger = "0.32.0"
-image = { version = "0.25.9", default-features = false, features = ["bmp", "dds", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"] }
+image = { version = "0.25.9", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 md5 = { version = "0.8.0" }
 mlua = { version = "0.11.6", features = ["lua55", "vendored", "anyhow", "serde", "async", "send"]}
 notify-debouncer-full = "0.7.0"
