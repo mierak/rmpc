@@ -836,6 +836,15 @@ impl Pane for QueuePane {
                     self.queue.marked_mut().clear();
                     status_info!("Marked songs removed from queue");
                 }
+                QueueActions::Shuffle if !self.queue.marked().is_empty() => {
+                    for range in self.queue.marked().ranges().rev() {
+                        ctx.command(move |_, client| {
+                            client.shuffle(Some(range.into()))?;
+                            Ok(())
+                        });
+                    }
+                    status_info!("Shuffled selected songs");
+                }
                 _ => {}
             }
             ctx.render()?;
