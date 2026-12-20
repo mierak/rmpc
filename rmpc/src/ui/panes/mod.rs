@@ -420,6 +420,10 @@ pub(crate) trait Pane {
         Ok(())
     }
 
+    fn exit_visual(&mut self, ctx: &Ctx) -> Result<()> {
+        Ok(())
+    }
+
     fn handle_insert_mode(&mut self, kind: InputResultEvent, ctx: &mut Ctx) -> Result<()> {
         Ok(())
     }

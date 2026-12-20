@@ -148,6 +148,10 @@ impl Pane for StickerPane {
         Ok(())
     }
 
+    fn exit_visual(&mut self, ctx: &Ctx) -> Result<()> {
+        BrowserPane::exit_visual(self, ctx)
+    }
+
     fn handle_visual_mode(&mut self, event: &mut ActionEvent, ctx: &mut Ctx) -> Result<()> {
         BrowserPane::handle_visual_mode(self, event, ctx)
     }

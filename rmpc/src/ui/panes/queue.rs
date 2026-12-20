@@ -769,6 +769,12 @@ impl Pane for QueuePane {
         Ok(())
     }
 
+    fn exit_visual(&mut self, ctx: &Ctx) -> Result<()> {
+        self.queue.exit_visual();
+        ctx.input.normal_mode();
+        Ok(())
+    }
+
     fn handle_visual_mode(&mut self, event: &mut ActionEvent, ctx: &mut Ctx) -> Result<()> {
         if let Some(action) = event.claim_common() {
             if !self.queue.navigate(action, ctx.config.scrolloff, ctx.config.wrap_navigation) {
