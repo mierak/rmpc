@@ -99,10 +99,6 @@ impl InputManager {
         matches!(self.mode.get(), InputMode::Normal)
     }
 
-    pub fn is_visual_mode(&self) -> bool {
-        matches!(self.mode.get(), InputMode::Visual)
-    }
-
     pub fn insert_mode(&self, id: BufferId) {
         self.mode.replace(InputMode::Insert(id));
     }

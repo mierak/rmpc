@@ -131,20 +131,6 @@ impl QueuePane {
         s
     }
 
-    fn enter_visual(&mut self, ctx: &Ctx) {
-        if !self.queue.visual_is_active() {
-            self.queue.enter_visual();
-            ctx.input.visual_mode();
-        }
-    }
-
-    fn exit_visual(&mut self, ctx: &Ctx) {
-        if self.queue.visual_is_active() {
-            self.queue.exit_visual();
-            ctx.input.normal_mode();
-        }
-    }
-
     pub fn init(ctx: &Ctx) -> (Vec<Constraint>, Vec<Property<SongProperty>>) {
         (
             ctx.config
@@ -783,6 +769,72 @@ impl Pane for QueuePane {
         Ok(())
     }
 
+    fn handle_visual_mode(&mut self, event: &mut ActionEvent, ctx: &mut Ctx) -> Result<()> {
+        if let Some(action) = event.claim_common() {
+            if !self.queue.navigate(action, ctx.config.scrolloff, ctx.config.wrap_navigation) {
+                match action {
+                    CommonAction::ToggleVisual | CommonAction::Close => {
+                        self.queue.exit_visual();
+                        ctx.input.normal_mode();
+                    }
+                    CommonAction::AddOptions { kind: AddKind::Action(options) } => {
+                        self.queue.exit_visual();
+                        ctx.input.normal_mode();
+                        let (enqueue, _hovered_song_idx) = self.enqueue_items(options.all);
+
+                        if !enqueue.is_empty() {
+                            Client::resolve_and_enqueue(
+                                ctx,
+                                enqueue,
+                                options.position,
+                                AutoplayKind::None,
+                                None,
+                                None,
+                            );
+                            self.queue.marked_mut().clear();
+                        }
+                    }
+                    CommonAction::AddOptions { kind: AddKind::Modal(items) } => {
+                        self.queue.exit_visual();
+                        ctx.input.normal_mode();
+                        let opts = items
+                            .iter()
+                            .map(|(label, opts)| {
+                                let mut opts = *opts;
+                                opts.autoplay = AutoplayKind::None;
+                                let (enqueue, hovered_song_idx) = self.enqueue_items(opts.all);
+                                (label.clone(), opts, (enqueue, hovered_song_idx))
+                            })
+                            .collect_vec();
+
+                        modal!(ctx, create_add_modal(opts, ctx));
+                        self.queue.marked_mut().clear();
+                    }
+                    _ => {}
+                }
+            }
+            ctx.render()?;
+        }
+        if let Some(action) = event.claim_queue() {
+            match action {
+                QueueActions::Delete if !self.queue.marked().is_empty() => {
+                    for range in self.queue.marked().ranges().rev() {
+                        ctx.command(move |_, client| {
+                            client.delete_from_queue(range.into())?;
+                            Ok(())
+                        });
+                    }
+                    self.queue.marked_mut().clear();
+                    status_info!("Marked songs removed from queue");
+                }
+                _ => {}
+            }
+            ctx.render()?;
+        }
+
+        Ok(())
+    }
+
     fn handle_insert_mode(&mut self, kind: InputResultEvent, ctx: &mut Ctx) -> Result<()> {
         match kind {
             InputResultEvent::Push => {
@@ -816,7 +868,6 @@ impl Pane for QueuePane {
                         });
                     }
                     self.queue.marked_mut().clear();
-                    self.exit_visual(ctx);
                     status_info!("Marked songs removed from queue");
                     ctx.render()?;
                 }
@@ -928,513 +979,443 @@ impl Pane for QueuePane {
                 QueueActions::Unused => {}
             }
         } else if let Some(action) = event.claim_common().map(|v| v.to_owned()) {
-            match action {
-                CommonAction::Up => {
-                    if !self.queue.is_empty() {
-                        self.queue.prev(ctx.config.scrolloff, ctx.config.wrap_navigation);
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::Down => {
-                    if !self.queue.is_empty() {
-                        self.queue.next(ctx.config.scrolloff, ctx.config.wrap_navigation);
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::MoveUp if !self.queue.marked().is_empty() => {
-                    if self.queue.is_empty() {
-                        return Ok(());
-                    }
-
-                    if let Some(0) = self.queue.marked().first() {
-                        return Ok(());
-                    }
-
-                    let was_visual_before = ctx.input.is_visual_mode();
-                    self.queue.exit_visual();
-
-                    let ranges = self.queue.marked().ranges().collect_vec();
-                    for range in ranges {
-                        for idx in range.clone() {
-                            let new_idx = idx.saturating_sub(1);
-                            self.queue.items.swap(idx, new_idx);
+            if self.queue.navigate(&action, ctx.config.scrolloff, ctx.config.wrap_navigation) {
+                ctx.render()?;
+            } else {
+                match action {
+                    // navigation handled by Dir::navigate
+                    CommonAction::Up
+                    | CommonAction::Down
+                    | CommonAction::UpHalf
+                    | CommonAction::DownHalf
+                    | CommonAction::PageUp
+                    | CommonAction::PageDown
+                    | CommonAction::Top
+                    | CommonAction::Bottom => {}
+                    CommonAction::MoveUp if !self.queue.marked().is_empty() => {
+                        if self.queue.is_empty() {
+                            return Ok(());
                         }
 
-                        let new_start_idx = range.start().saturating_sub(1);
+                        if let Some(0) = self.queue.marked().first() {
+                            return Ok(());
+                        }
+
+                        let ranges = self.queue.marked().ranges().collect_vec();
+                        for range in ranges {
+                            for idx in range.clone() {
+                                let new_idx = idx.saturating_sub(1);
+                                self.queue.items.swap(idx, new_idx);
+                            }
+
+                            let new_start_idx = range.start().saturating_sub(1);
+                            ctx.app_event_sender
+                                .send(AppEvent::IgnoreIdleEvent(IdleEvent::Playlist))?;
+                            ctx.command(move |tx, client| {
+                                let result = client.move_in_queue(
+                                    range.into(),
+                                    QueuePosition::Absolute(new_start_idx),
+                                );
+                                tx.send(AppEvent::UnIgnoreIdleEvent(IdleEvent::Playlist))?;
+                                Ok(result?)
+                            });
+                        }
+
+                        if let Some(start) = self.queue.marked().first() {
+                            let new_idx = start.saturating_sub(1);
+                            self.queue.select_idx(new_idx, ctx.config.scrolloff);
+                        }
+
+                        let mut new_marked =
+                            self.queue.marked().iter().map(|i| i.saturating_sub(1)).collect();
+                        std::mem::swap(self.queue.marked_mut(), &mut new_marked);
+
+                        ctx.render()?;
+                        return Ok(());
+                    }
+                    CommonAction::MoveDown if !self.queue.marked().is_empty() => {
+                        if self.queue.is_empty() {
+                            return Ok(());
+                        }
+
+                        if let Some(last_idx) = self.queue.marked().last()
+                            && *last_idx == self.queue.len() - 1
+                        {
+                            return Ok(());
+                        }
+
+                        let ranges = self.queue.marked().ranges().rev().collect_vec();
+                        for range in ranges {
+                            for idx in range.clone().rev() {
+                                let new_idx = idx.saturating_add(1);
+                                self.queue.items.swap(idx, new_idx);
+                            }
+
+                            let new_start_idx = range.start().saturating_add(1);
+                            ctx.app_event_sender
+                                .send(AppEvent::IgnoreIdleEvent(IdleEvent::Playlist))?;
+                            ctx.command(move |tx, client| {
+                                let result = client.move_in_queue(
+                                    range.into(),
+                                    QueuePosition::Absolute(new_start_idx),
+                                );
+                                tx.send(AppEvent::UnIgnoreIdleEvent(IdleEvent::Playlist))?;
+                                Ok(result?)
+                            });
+                        }
+
+                        if let Some(start) = self.queue.marked().last() {
+                            let new_idx = start.saturating_add(1);
+                            self.queue.select_idx(new_idx, ctx.config.scrolloff);
+                        }
+
+                        let mut new_marked =
+                            self.queue.marked().iter().map(|i| i.saturating_add(1)).collect();
+                        std::mem::swap(self.queue.marked_mut(), &mut new_marked);
+
+                        ctx.render()?;
+                        return Ok(());
+                    }
+                    CommonAction::MoveUp => {
+                        if self.queue.is_empty() {
+                            return Ok(());
+                        }
+
+                        let Some(idx) = self.queue.selected_idx() else {
+                            return Ok(());
+                        };
+
+                        if idx == 0 {
+                            return Ok(());
+                        }
+
+                        let new_idx = idx.saturating_sub(1);
                         ctx.app_event_sender
                             .send(AppEvent::IgnoreIdleEvent(IdleEvent::Playlist))?;
                         ctx.command(move |tx, client| {
                             let result = client.move_in_queue(
-                                range.into(),
-                                QueuePosition::Absolute(new_start_idx),
+                                SingleOrRange::single(idx),
+                                QueuePosition::Absolute(new_idx),
                             );
                             tx.send(AppEvent::UnIgnoreIdleEvent(IdleEvent::Playlist))?;
                             Ok(result?)
                         });
-                    }
-
-                    if let Some(start) = self.queue.marked().first() {
-                        let new_idx = start.saturating_sub(1);
                         self.queue.select_idx(new_idx, ctx.config.scrolloff);
-                    }
-
-                    let mut new_marked =
-                        self.queue.marked().iter().map(|i| i.saturating_sub(1)).collect();
-                    std::mem::swap(self.queue.marked_mut(), &mut new_marked);
-
-                    if was_visual_before {
-                        self.queue.enter_visual();
-                    }
-                    ctx.render()?;
-                    return Ok(());
-                }
-                CommonAction::MoveDown if !self.queue.marked().is_empty() => {
-                    if self.queue.is_empty() {
-                        return Ok(());
-                    }
-
-                    if let Some(last_idx) = self.queue.marked().last()
-                        && *last_idx == self.queue.len() - 1
-                    {
-                        return Ok(());
-                    }
-
-                    let was_visual_before = ctx.input.is_visual_mode();
-                    self.queue.exit_visual();
-                    let ranges = self.queue.marked().ranges().rev().collect_vec();
-                    for range in ranges {
-                        for idx in range.clone().rev() {
-                            let new_idx = idx.saturating_add(1);
-                            self.queue.items.swap(idx, new_idx);
-                        }
-
-                        let new_start_idx = range.start().saturating_add(1);
-                        ctx.app_event_sender
-                            .send(AppEvent::IgnoreIdleEvent(IdleEvent::Playlist))?;
-                        ctx.command(move |tx, client| {
-                            let result = client.move_in_queue(
-                                range.into(),
-                                QueuePosition::Absolute(new_start_idx),
-                            );
-                            tx.send(AppEvent::UnIgnoreIdleEvent(IdleEvent::Playlist))?;
-                            Ok(result?)
-                        });
-                    }
-
-                    if let Some(start) = self.queue.marked().last() {
-                        let new_idx = start.saturating_add(1);
-                        self.queue.select_idx(new_idx, ctx.config.scrolloff);
-                    }
-
-                    let mut new_marked =
-                        self.queue.marked().iter().map(|i| i.saturating_add(1)).collect();
-                    std::mem::swap(self.queue.marked_mut(), &mut new_marked);
-
-                    if was_visual_before {
-                        self.queue.enter_visual();
-                    }
-
-                    ctx.render()?;
-                    return Ok(());
-                }
-                CommonAction::MoveUp => {
-                    if self.queue.is_empty() {
-                        return Ok(());
-                    }
-
-                    let Some(idx) = self.queue.selected_idx() else {
-                        return Ok(());
-                    };
-
-                    if idx == 0 {
-                        return Ok(());
-                    }
-
-                    let was_visual_before = ctx.input.is_visual_mode();
-                    self.queue.exit_visual();
-
-                    let new_idx = idx.saturating_sub(1);
-                    ctx.app_event_sender.send(AppEvent::IgnoreIdleEvent(IdleEvent::Playlist))?;
-                    ctx.command(move |tx, client| {
-                        let result = client.move_in_queue(
-                            SingleOrRange::single(idx),
-                            QueuePosition::Absolute(new_idx),
-                        );
-                        tx.send(AppEvent::UnIgnoreIdleEvent(IdleEvent::Playlist))?;
-                        Ok(result?)
-                    });
-                    self.queue.select_idx(new_idx, ctx.config.scrolloff);
-                    self.queue.items.swap(idx, new_idx);
-
-                    if was_visual_before {
-                        self.queue.enter_visual();
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::MoveDown => {
-                    if self.queue.is_empty() {
-                        return Ok(());
-                    }
-
-                    let Some(idx) = self.queue.selected_idx() else {
-                        return Ok(());
-                    };
-
-                    let was_visual_before = ctx.input.is_visual_mode();
-                    self.queue.exit_visual();
-
-                    let new_idx = (idx + 1).min(self.queue.len() - 1);
-                    ctx.app_event_sender.send(AppEvent::IgnoreIdleEvent(IdleEvent::Playlist))?;
-                    ctx.command(move |tx, client| {
-                        let result = client.move_in_queue(
-                            SingleOrRange::single(idx),
-                            QueuePosition::Absolute(new_idx),
-                        );
-                        tx.send(AppEvent::UnIgnoreIdleEvent(IdleEvent::Playlist))?;
-                        Ok(result?)
-                    });
-                    self.queue.select_idx(new_idx, ctx.config.scrolloff);
-                    self.queue.items.swap(idx, new_idx);
-
-                    if was_visual_before {
-                        self.queue.enter_visual();
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::DownHalf => {
-                    if !self.queue.is_empty() {
-                        self.queue.next_half_viewport(ctx.config.scrolloff);
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::UpHalf => {
-                    if !self.queue.is_empty() {
-                        self.queue.prev_half_viewport(ctx.config.scrolloff);
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::PageDown => {
-                    if !self.queue.is_empty() {
-                        self.queue.next_viewport(ctx.config.scrolloff);
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::PageUp => {
-                    if !self.queue.is_empty() {
-                        self.queue.prev_viewport(ctx.config.scrolloff);
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::Bottom => {
-                    if !self.queue.is_empty() {
-                        self.queue.last();
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::Top => {
-                    if !self.queue.is_empty() {
-                        self.queue.first();
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::ScrollFocusedToTop => {
-                    if !self.queue.is_empty() {
-                        self.queue.scroll_focused_to_top(ctx.config.scrolloff);
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::ScrollFocusedToMiddle => {
-                    if !self.queue.is_empty() {
-                        self.queue.scroll_focused_to_middle(ctx.config.scrolloff);
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::ScrollFocusedToBottom => {
-                    if !self.queue.is_empty() {
-                        self.queue.scroll_focused_to_bottom(ctx.config.scrolloff);
-                    }
-
-                    ctx.render()?;
-                }
-                CommonAction::Right => {}
-                CommonAction::Left => {}
-                CommonAction::EnterSearch => {
-                    ctx.input.insert_mode(self.queue.filter_buffer_id);
-                    ctx.input.clear_buffer(self.queue.filter_buffer_id);
-                    self.queue.set_filter_active(true);
-
-                    ctx.render()?;
-                }
-                CommonAction::NextResult => {
-                    self.queue.jump_next_matching(self.column_formats.as_slice(), ctx);
-
-                    ctx.render()?;
-                }
-                CommonAction::PreviousResult => {
-                    self.queue.jump_previous_matching(self.column_formats.as_slice(), ctx);
-
-                    ctx.render()?;
-                }
-                CommonAction::Select => {
-                    if self.queue.selected().is_some() {
-                        self.queue.toggle_mark_selected();
-                        self.queue.next(ctx.config.scrolloff, ctx.config.wrap_navigation);
+                        self.queue.items.swap(idx, new_idx);
 
                         ctx.render()?;
                     }
-                }
-                CommonAction::InvertSelection => {
-                    self.queue.invert_marked();
-                    self.exit_visual(ctx);
+                    CommonAction::MoveDown => {
+                        if self.queue.is_empty() {
+                            return Ok(());
+                        }
 
-                    ctx.render()?;
-                }
-                CommonAction::ToggleVisual => {
-                    if ctx.input.is_visual_mode() {
-                        self.exit_visual(ctx);
-                    } else {
-                        self.enter_visual(ctx);
+                        let Some(idx) = self.queue.selected_idx() else {
+                            return Ok(());
+                        };
+
+                        let new_idx = (idx + 1).min(self.queue.len() - 1);
+                        ctx.app_event_sender
+                            .send(AppEvent::IgnoreIdleEvent(IdleEvent::Playlist))?;
+                        ctx.command(move |tx, client| {
+                            let result = client.move_in_queue(
+                                SingleOrRange::single(idx),
+                                QueuePosition::Absolute(new_idx),
+                            );
+                            tx.send(AppEvent::UnIgnoreIdleEvent(IdleEvent::Playlist))?;
+                            Ok(result?)
+                        });
+                        self.queue.select_idx(new_idx, ctx.config.scrolloff);
+                        self.queue.items.swap(idx, new_idx);
+
+                        ctx.render()?;
                     }
-                }
-                CommonAction::CopyToClipboard { kind: CopyContentsKind::Content(content) } => {
-                    let items = self.items(content.all);
-                    let (sep, format) = match &content.content {
-                        CopyContent::DisplayedValue => (" ", &self.column_formats),
-                        CopyContent::Metadata(props) => ("", props),
-                    };
+                    CommonAction::ScrollFocusedToTop => {
+                        if !self.queue.is_empty() {
+                            self.queue.scroll_focused_to_top(ctx.config.scrolloff);
+                        }
 
-                    let content = items
-                        .map(|(_, song)| <Song as DirStackItem>::format(song, format, sep, ctx))
-                        .join("\n");
+                        ctx.render()?;
+                    }
+                    CommonAction::ScrollFocusedToMiddle => {
+                        if !self.queue.is_empty() {
+                            self.queue.scroll_focused_to_middle(ctx.config.scrolloff);
+                        }
 
-                    Clipboard::from(content).write_with_status();
-                }
-                CommonAction::CopyToClipboard { kind: CopyContentsKind::Modal(opts) } => {
-                    let column_formats = self.column_formats.clone();
+                        ctx.render()?;
+                    }
+                    CommonAction::ScrollFocusedToBottom => {
+                        if !self.queue.is_empty() {
+                            self.queue.scroll_focused_to_bottom(ctx.config.scrolloff);
+                        }
 
-                    let items = self.items(false).map(|(_, b)| b.clone()).collect_vec();
-                    let all_items = if opts.iter().any(|opt| opt.1.all) {
-                        self.items(true).map(|(_, b)| b.clone()).collect_vec()
-                    } else {
-                        Vec::new()
-                    };
+                        ctx.render()?;
+                    }
+                    CommonAction::Right => {}
+                    CommonAction::Left => {}
+                    CommonAction::EnterSearch => {
+                        ctx.input.insert_mode(self.queue.filter_buffer_id);
+                        ctx.input.clear_buffer(self.queue.filter_buffer_id);
+                        self.queue.set_filter_active(true);
 
-                    let modal = create_copy_to_clipboard_modal(
-                        &opts,
-                        column_formats,
-                        items,
-                        all_items,
-                        " ",
-                        "",
-                        ctx,
-                    );
+                        ctx.render()?;
+                    }
+                    CommonAction::NextResult => {
+                        self.queue.jump_next_matching(self.column_formats.as_slice(), ctx);
 
-                    modal!(ctx, modal);
-                }
-                CommonAction::Close if !self.queue.marked().is_empty() => {
-                    self.queue.marked_mut().clear();
-                    ctx.input.normal_mode();
-                    self.exit_visual(ctx);
-                    ctx.render()?;
-                }
-                CommonAction::AddOptions { kind: AddKind::Action(options) } => {
-                    let (enqueue, _hovered_song_idx) = self.enqueue_items(options.all);
+                        ctx.render()?;
+                    }
+                    CommonAction::PreviousResult => {
+                        self.queue.jump_previous_matching(self.column_formats.as_slice(), ctx);
 
-                    if !enqueue.is_empty() {
-                        Client::resolve_and_enqueue(
+                        ctx.render()?;
+                    }
+                    CommonAction::Select => {
+                        if self.queue.selected().is_some() {
+                            self.queue.toggle_mark_selected();
+                            self.queue.next(ctx.config.scrolloff, ctx.config.wrap_navigation);
+
+                            ctx.render()?;
+                        }
+                    }
+                    CommonAction::InvertSelection => {
+                        self.queue.invert_marked();
+                        ctx.render()?;
+                    }
+                    CommonAction::ToggleVisual => {
+                        if !self.queue.visual_is_active() {
+                            self.queue.enter_visual();
+                            ctx.input.visual_mode();
+                        }
+                    }
+                    CommonAction::CopyToClipboard { kind: CopyContentsKind::Content(content) } => {
+                        let items = self.items(content.all);
+                        let (sep, format) = match &content.content {
+                            CopyContent::DisplayedValue => (" ", &self.column_formats),
+                            CopyContent::Metadata(props) => ("", props),
+                        };
+
+                        let content = items
+                            .map(|(_, song)| <Song as DirStackItem>::format(song, format, sep, ctx))
+                            .join("\n");
+
+                        Clipboard::from(content).write_with_status();
+                    }
+                    CommonAction::CopyToClipboard { kind: CopyContentsKind::Modal(opts) } => {
+                        let column_formats = self.column_formats.clone();
+
+                        let items = self.items(false).map(|(_, b)| b.clone()).collect_vec();
+                        let all_items = if opts.iter().any(|opt| opt.1.all) {
+                            self.items(true).map(|(_, b)| b.clone()).collect_vec()
+                        } else {
+                            Vec::new()
+                        };
+
+                        let modal = create_copy_to_clipboard_modal(
+                            &opts,
+                            column_formats,
+                            items,
+                            all_items,
+                            " ",
+                            "",
                             ctx,
-                            enqueue,
-                            options.position,
-                            AutoplayKind::None,
-                            None,
-                            None,
                         );
-                        self.queue.marked_mut().clear();
-                        self.exit_visual(ctx);
-                    }
-                }
-                CommonAction::AddOptions { kind: AddKind::Modal(items) } => {
-                    let opts = items
-                        .into_iter()
-                        .map(|(label, mut opts)| {
-                            opts.autoplay = AutoplayKind::None;
-                            let (enqueue, hovered_song_idx) = self.enqueue_items(opts.all);
-                            (label, opts, (enqueue, hovered_song_idx))
-                        })
-                        .collect_vec();
 
-                    modal!(ctx, create_add_modal(opts, ctx));
-                    self.queue.marked_mut().clear();
-                    self.exit_visual(ctx);
-                }
-                CommonAction::ShowInfo => {
-                    if let Some(selected_song) = self.queue.selected() {
+                        modal!(ctx, modal);
+                    }
+                    CommonAction::Close if !self.queue.marked().is_empty() => {
+                        self.queue.marked_mut().clear();
+                        ctx.render()?;
+                    }
+                    CommonAction::AddOptions { kind: AddKind::Action(options) } => {
+                        let (enqueue, _hovered_song_idx) = self.enqueue_items(options.all);
+
+                        if !enqueue.is_empty() {
+                            Client::resolve_and_enqueue(
+                                ctx,
+                                enqueue,
+                                options.position,
+                                AutoplayKind::None,
+                                None,
+                                None,
+                            );
+                            self.queue.marked_mut().clear();
+                        }
+                    }
+                    CommonAction::AddOptions { kind: AddKind::Modal(items) } => {
+                        let opts = items
+                            .into_iter()
+                            .map(|(label, mut opts)| {
+                                opts.autoplay = AutoplayKind::None;
+                                let (enqueue, hovered_song_idx) = self.enqueue_items(opts.all);
+                                (label, opts, (enqueue, hovered_song_idx))
+                            })
+                            .collect_vec();
+
+                        modal!(ctx, create_add_modal(opts, ctx));
+                        self.queue.marked_mut().clear();
+                    }
+                    CommonAction::ShowInfo => {
+                        if let Some(selected_song) = self.queue.selected() {
+                            modal!(
+                                ctx,
+                                InfoListModal::builder()
+                                    .items(SongCtx(selected_song, ctx))
+                                    .title("Song info")
+                                    .column_widths(&[30, 70])
+                                    .build()
+                            );
+                        } else {
+                            status_error!("No song selected");
+                        }
+                    }
+                    CommonAction::Delete => {}
+                    CommonAction::Rename => {}
+                    CommonAction::Close => {}
+                    CommonAction::FocusInput => {}
+                    CommonAction::Confirm => {} // queue has its own binding for
+                    // play
+                    CommonAction::PaneDown => {}
+                    CommonAction::PaneUp => {}
+                    CommonAction::PaneRight => {}
+                    CommonAction::PaneLeft => {}
+                    CommonAction::ContextMenu => {
+                        self.open_context_menu(ctx);
+                    }
+                    CommonAction::Rate {
+                        kind: RateKind::Value(value),
+                        current: false,
+                        min_rating: _,
+                        max_rating: _,
+                    } => {
+                        let items = self.enqueue_items(false).0;
+                        ctx.command(move |_, client| {
+                            client.set_sticker_multiple(
+                                RATING_STICKER,
+                                value.to_string(),
+                                items,
+                            )?;
+                            Ok(())
+                        });
+                    }
+                    CommonAction::Rate {
+                        kind: RateKind::ClearRating(),
+                        current: false,
+                        min_rating: _,
+                        max_rating: _,
+                    } => {
+                        let items = self.enqueue_items(false).0;
+                        ctx.command(move |_, client| {
+                            client.delete_sticker_multiple(RATING_STICKER, items)?;
+                            Ok(())
+                        });
+                    }
+                    CommonAction::Rate {
+                        kind: RateKind::Modal { values, custom, like },
+                        current: false,
+                        min_rating,
+                        max_rating,
+                    } => {
+                        let items = self.enqueue_items(false).0;
                         modal!(
                             ctx,
-                            InfoListModal::builder()
-                                .items(SongCtx(selected_song, ctx))
-                                .title("Song info")
-                                .column_widths(&[30, 70])
-                                .build()
+                            create_rating_modal(
+                                items,
+                                values.as_slice(),
+                                min_rating,
+                                max_rating,
+                                custom,
+                                like,
+                                ctx
+                            )
                         );
-                    } else {
-                        status_error!("No song selected");
                     }
-                }
-                CommonAction::Delete => {}
-                CommonAction::Rename => {}
-                CommonAction::Close => {}
-                CommonAction::FocusInput => {}
-                CommonAction::Confirm => {} // queue has its own binding for
-                // play
-                CommonAction::PaneDown => {}
-                CommonAction::PaneUp => {}
-                CommonAction::PaneRight => {}
-                CommonAction::PaneLeft => {}
-                CommonAction::ContextMenu => {
-                    self.open_context_menu(ctx);
-                }
-                CommonAction::Rate {
-                    kind: RateKind::Value(value),
-                    current: false,
-                    min_rating: _,
-                    max_rating: _,
-                } => {
-                    let items = self.enqueue_items(false).0;
-                    ctx.command(move |_, client| {
-                        client.set_sticker_multiple(RATING_STICKER, value.to_string(), items)?;
-                        Ok(())
-                    });
-                }
-                CommonAction::Rate {
-                    kind: RateKind::ClearRating(),
-                    current: false,
-                    min_rating: _,
-                    max_rating: _,
-                } => {
-                    let items = self.enqueue_items(false).0;
-                    ctx.command(move |_, client| {
-                        client.delete_sticker_multiple(RATING_STICKER, items)?;
-                        Ok(())
-                    });
-                }
-                CommonAction::Rate {
-                    kind: RateKind::Modal { values, custom, like },
-                    current: false,
-                    min_rating,
-                    max_rating,
-                } => {
-                    let items = self.enqueue_items(false).0;
-                    modal!(
-                        ctx,
-                        create_rating_modal(
-                            items,
-                            values.as_slice(),
-                            min_rating,
-                            max_rating,
-                            custom,
-                            like,
-                            ctx
-                        )
-                    );
-                }
-                CommonAction::Rate { kind: RateKind::Like(), current: false, .. } => {
-                    let items = self.enqueue_items(false).0;
-                    ctx.command(move |_, client| {
-                        client.set_sticker_multiple(LIKE_STICKER, "2".to_string(), items)?;
-                        Ok(())
-                    });
-                }
-                CommonAction::Rate { kind: RateKind::Neutral(), current: false, .. } => {
-                    let items = self.enqueue_items(false).0;
-                    ctx.command(move |_, client| {
-                        client.set_sticker_multiple(LIKE_STICKER, "1".to_string(), items)?;
-                        Ok(())
-                    });
-                }
-                CommonAction::Rate { kind: RateKind::Dislike(), current: false, .. } => {
-                    let items = self.enqueue_items(false).0;
-                    ctx.command(move |_, client| {
-                        client.set_sticker_multiple(LIKE_STICKER, "0".to_string(), items)?;
-                        Ok(())
-                    });
-                }
-                CommonAction::Rate { kind: _, current: true, min_rating: _, max_rating: _ } => {
-                    event.abandon();
-                }
-                CommonAction::Save { kind: _, current: true } => {
-                    event.abandon();
-                }
-                CommonAction::Save {
-                    kind: SaveKind::Playlist { name, all, duplicates_strategy },
-                    current: false,
-                } => {
-                    let song_paths: Vec<String> =
-                        self.items(all).map(|(_, song)| song.file.clone()).collect();
-                    if song_paths.is_empty() {
-                        status_warn!("No songs selected to save");
-                        return Ok(());
+                    CommonAction::Rate { kind: RateKind::Like(), current: false, .. } => {
+                        let items = self.enqueue_items(false).0;
+                        ctx.command(move |_, client| {
+                            client.set_sticker_multiple(LIKE_STICKER, "2".to_string(), items)?;
+                            Ok(())
+                        });
                     }
+                    CommonAction::Rate { kind: RateKind::Neutral(), current: false, .. } => {
+                        let items = self.enqueue_items(false).0;
+                        ctx.command(move |_, client| {
+                            client.set_sticker_multiple(LIKE_STICKER, "1".to_string(), items)?;
+                            Ok(())
+                        });
+                    }
+                    CommonAction::Rate { kind: RateKind::Dislike(), current: false, .. } => {
+                        let items = self.enqueue_items(false).0;
+                        ctx.command(move |_, client| {
+                            client.set_sticker_multiple(LIKE_STICKER, "0".to_string(), items)?;
+                            Ok(())
+                        });
+                    }
+                    CommonAction::Rate { kind: _, current: true, min_rating: _, max_rating: _ } => {
+                        event.abandon();
+                    }
+                    CommonAction::Save { kind: _, current: true } => {
+                        event.abandon();
+                    }
+                    CommonAction::Save {
+                        kind: SaveKind::Playlist { name, all, duplicates_strategy },
+                        current: false,
+                    } => {
+                        let song_paths: Vec<String> =
+                            self.items(all).map(|(_, song)| song.file.clone()).collect();
+                        if song_paths.is_empty() {
+                            status_warn!("No songs selected to save");
+                            return Ok(());
+                        }
 
-                    add_to_playlist_or_show_modal(name, song_paths, duplicates_strategy, ctx);
-                }
-                CommonAction::Save {
-                    kind: SaveKind::Modal { all, duplicates_strategy },
-                    current: false,
-                } => {
-                    let song_paths: Vec<String> =
-                        self.items(all).map(|(_, song)| song.file.clone()).collect();
-                    if song_paths.is_empty() {
-                        status_warn!("No songs selected to save");
-                        return Ok(());
+                        add_to_playlist_or_show_modal(name, song_paths, duplicates_strategy, ctx);
                     }
-                    let modal = create_save_modal(song_paths, None, duplicates_strategy, ctx)?;
-                    modal!(ctx, modal);
-                }
-                CommonAction::DeleteFromPlaylist {
-                    kind: DeleteKind::Playlist { name, all, confirmation },
-                } => {
-                    let song_paths: HashSet<String> =
-                        self.items(all).map(|(_, song)| song.file.clone()).collect();
-                    if song_paths.is_empty() {
-                        status_warn!("No songs selected to delete");
-                        return Ok(());
+                    CommonAction::Save {
+                        kind: SaveKind::Modal { all, duplicates_strategy },
+                        current: false,
+                    } => {
+                        let song_paths: Vec<String> =
+                            self.items(all).map(|(_, song)| song.file.clone()).collect();
+                        if song_paths.is_empty() {
+                            status_warn!("No songs selected to save");
+                            return Ok(());
+                        }
+                        let modal = create_save_modal(song_paths, None, duplicates_strategy, ctx)?;
+                        modal!(ctx, modal);
                     }
+                    CommonAction::DeleteFromPlaylist {
+                        kind: DeleteKind::Playlist { name, all, confirmation },
+                    } => {
+                        let song_paths: HashSet<String> =
+                            self.items(all).map(|(_, song)| song.file.clone()).collect();
+                        if song_paths.is_empty() {
+                            status_warn!("No songs selected to delete");
+                            return Ok(());
+                        }
 
-                    delete_from_playlist_or_show_confirmation(
-                        name,
-                        &song_paths,
-                        confirmation,
-                        ctx,
-                    )?;
-                }
-                CommonAction::DeleteFromPlaylist {
-                    kind: DeleteKind::Modal { all, confirmation },
-                } => {
-                    let song_paths: HashSet<String> =
-                        self.items(all).map(|(_, song)| song.file.clone()).collect();
-                    if song_paths.is_empty() {
-                        status_warn!("No songs selected to delete");
-                        return Ok(());
+                        delete_from_playlist_or_show_confirmation(
+                            name,
+                            &song_paths,
+                            confirmation,
+                            ctx,
+                        )?;
                     }
+                    CommonAction::DeleteFromPlaylist {
+                        kind: DeleteKind::Modal { all, confirmation },
+                    } => {
+                        let song_paths: HashSet<String> =
+                            self.items(all).map(|(_, song)| song.file.clone()).collect();
+                        if song_paths.is_empty() {
+                            status_warn!("No songs selected to delete");
+                            return Ok(());
+                        }
 
-                    let modal = create_delete_modal(song_paths, confirmation, ctx)?;
-                    modal!(ctx, modal);
-                }
-                CommonAction::JumpToCurrent { .. } => {
-                    event.abandon();
+                        let modal = create_delete_modal(song_paths, confirmation, ctx)?;
+                        modal!(ctx, modal);
+                    }
+                    CommonAction::JumpToCurrent { .. } => {
+                        event.abandon();
+                    }
                 }
             }
         } else if let Some(action) = event.claim_global() {

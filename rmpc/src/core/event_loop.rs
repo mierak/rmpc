@@ -61,6 +61,23 @@ pub fn init<B: Backend + std::io::Write + Send + 'static>(
         .spawn(move || main_task(ctx, event_rx, terminal))
 }
 
+fn quit(mut ctx: Ctx, mut ui: Ui) {
+    if let Some(command) = &ctx.config.on_exit {
+        let env = create_env(&ctx, std::iter::empty());
+        if let Err(err) = run_external_blocking(
+            command.as_slice(),
+            &[],
+            false,
+            env.iter().map(|(k, v)| (k.as_str(), v.as_str())),
+        ) {
+            log::error!(error:? = err; "Failed to run on_exit command");
+        }
+    }
+    if let Err(err) = ui.on_event(UiEvent::Exit, &mut ctx) {
+        log::error!(error:? = err; "UI failed to handle quit event");
+    }
+}
+
 fn main_task<B: Backend + std::io::Write>(
     mut ctx: Ctx,
     event_rx: Receiver<AppEvent>,
@@ -285,20 +302,7 @@ fn main_task<B: Backend + std::io::Write>(
                     match ui.handle_action(&mut action, &mut ctx) {
                         Ok(KeyHandleResult::None) => continue,
                         Ok(KeyHandleResult::Quit) => {
-                            if let Some(command) = &ctx.config.on_exit {
-                                let env = create_env(&ctx, std::iter::empty());
-                                if let Err(err) = run_external_blocking(
-                                    command.as_slice(),
-                                    &[],
-                                    false,
-                                    env.iter().map(|(k, v)| (k.as_str(), v.as_str())),
-                                ) {
-                                    log::error!(error:? = err; "Failed to run on_exit command");
-                                }
-                            }
-                            if let Err(err) = ui.on_event(UiEvent::Exit, &mut ctx) {
-                                log::error!(error:? = err; "UI failed to handle quit event");
-                            }
+                            quit(ctx, ui);
                             break;
                         }
                         Err(err) => {
@@ -312,6 +316,19 @@ fn main_task<B: Backend + std::io::Write>(
                         log::error!(error:? = err, action:?, buf:?; "UI failed to handle insert mode flush");
                     }
                     render_wanted = true;
+                }
+                AppEvent::VisualMode(mut action) => {
+                    match ui.handle_visual_mode(&mut action, &mut ctx) {
+                        Ok(KeyHandleResult::None) => continue,
+                        Ok(KeyHandleResult::Quit) => {
+                            quit(ctx, ui);
+                            break;
+                        }
+                        Err(err) => {
+                            status_error!(err:?; "Error: {}", err.to_status());
+                            render_wanted = true;
+                        }
+                    }
                 }
                 AppEvent::KeyTimeout => {
                     log::debug!("Key timeout reached, handling queued keys");

@@ -424,6 +424,10 @@ pub(crate) trait Pane {
         Ok(())
     }
 
+    fn handle_visual_mode(&mut self, event: &mut ActionEvent, ctx: &mut Ctx) -> Result<()> {
+        Ok(())
+    }
+
     fn handle_action(&mut self, event: &mut ActionEvent, ctx: &mut Ctx) -> Result<()>;
 
     fn handle_mouse_event(&mut self, event: MouseEvent, ctx: &Ctx) -> Result<()> {

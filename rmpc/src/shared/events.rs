@@ -126,6 +126,7 @@ pub(crate) enum AppEvent {
     KeyTimeout,
     ActionResolved(ActionEvent),
     InsertModeFlush((Option<ActionEvent>, Vec<Key>)),
+    VisualMode(ActionEvent),
     Status(String, Level, Duration),
     InfoModal {
         message: Vec<String>,

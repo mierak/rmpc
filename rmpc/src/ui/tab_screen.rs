@@ -160,6 +160,24 @@ impl TabScreen {
         Ok(())
     }
 
+    pub(in crate::ui) fn handle_visual_mode(
+        &mut self,
+        panes: &mut PaneContainer,
+        action: &mut ActionEvent,
+        ctx: &mut Ctx,
+    ) -> Result<()> {
+        let Some(focused) = self.panes.panes_iter().find(|pane| pane.id == self.focused) else {
+            log::error!(
+                "Unable to find focused pane, this should not happen. Please report this issue."
+            );
+            return Ok(());
+        };
+
+        let mut pane = panes.get_mut(&focused.pane, ctx)?;
+        pane_call!(pane, handle_visual_mode(action, ctx))?;
+        Ok(())
+    }
+
     pub(in crate::ui) fn handle_action(
         &mut self,
         panes: &mut PaneContainer,

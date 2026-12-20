@@ -343,15 +343,8 @@ impl<T: ScrollingState> DirState<T> {
             && let Some(selected) = self.get_selected()
         {
             self.unmark_all();
-            // Sort the values so we don't have to use a seperate loop if the
-            // selected is smaller than the anchor
-            let (start, end) = (anchor.min(selected), anchor.max(selected));
-            for i in start..=end {
-                self.mark(i);
-            }
-            for i in self.marked_before_visual.clone() {
-                self.mark(i);
-            }
+            self.marked.extend(anchor.min(selected)..=anchor.max(selected));
+            self.marked.extend(&self.marked_before_visual);
         }
     }
 

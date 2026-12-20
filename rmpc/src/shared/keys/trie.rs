@@ -19,7 +19,10 @@ fn is_insert_mode_action(action: &CommonAction) -> bool {
 }
 
 fn is_visual_mode_action(action: &GlobalAction) -> bool {
-    matches!(action, GlobalAction::Quit | GlobalAction::ExternalCommand { .. })
+    matches!(
+        action,
+        GlobalAction::Quit | GlobalAction::ShowHelp | GlobalAction::ExternalCommand { .. }
+    )
 }
 
 impl KeyTreeNode {

@@ -403,6 +403,10 @@ impl Pane for TagBrowserPane {
         self.handle_mouse_action(event, ctx)
     }
 
+    fn handle_visual_mode(&mut self, event: &mut ActionEvent, ctx: &mut Ctx) -> Result<()> {
+        BrowserPane::handle_visual_mode(self, event, ctx)
+    }
+
     fn handle_insert_mode(&mut self, kind: InputResultEvent, ctx: &mut Ctx) -> Result<()> {
         BrowserPane::handle_insert_mode(self, kind, ctx)?;
         Ok(())

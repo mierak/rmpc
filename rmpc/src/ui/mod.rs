@@ -857,6 +857,18 @@ impl<'ui> Ui<'ui> {
         Ok(())
     }
 
+    pub fn handle_visual_mode(
+        &mut self,
+        action: &mut ActionEvent,
+        ctx: &mut Ctx,
+    ) -> Result<KeyHandleResult> {
+        active_tab_call!(self, ctx, handle_visual_mode(action, ctx))?;
+        if let Some(GlobalAction::Quit) = action.claim_global() {
+            return Ok(KeyHandleResult::Quit);
+        }
+        Ok(KeyHandleResult::None)
+    }
+
     pub fn handle_insert_mode(
         &mut self,
         action: Option<&mut ActionEvent>,

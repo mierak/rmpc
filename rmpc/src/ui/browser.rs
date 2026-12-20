@@ -221,6 +221,74 @@ where
         Ok(())
     }
 
+    fn handle_visual_mode(&mut self, event: &mut ActionEvent, ctx: &mut Ctx) -> Result<()> {
+        if let Some(action) = event.claim_common()
+            && !self.stack_mut().navigate(action, ctx.config.scrolloff, ctx.config.wrap_navigation)
+        {
+            match action {
+                CommonAction::ToggleVisual | CommonAction::Close => {
+                    self.stack_mut().exit_visual();
+                    ctx.input.normal_mode();
+                }
+                CommonAction::AddOptions { kind: AddKind::Action(options) } => {
+                    self.stack_mut().exit_visual();
+                    ctx.input.normal_mode();
+                    let (enqueue, hovered_idx) = self.enqueue_items(options.all);
+                    let enqueue = if options.preserve_order {
+                        self.resolve_enqueue(enqueue, ctx)?
+                    } else {
+                        enqueue
+                    };
+                    if !enqueue.is_empty() {
+                        let queue_len = ctx.queue.len();
+                        let current_song_idx = ctx.current_song_index();
+
+                        Client::resolve_and_enqueue(
+                            ctx,
+                            enqueue,
+                            options.position,
+                            options.autoplay,
+                            current_song_idx,
+                            hovered_idx,
+                        );
+                    }
+                }
+                CommonAction::AddOptions { kind: AddKind::Modal(items) } => {
+                    self.stack_mut().exit_visual();
+                    ctx.input.normal_mode();
+                    // Options that share `all` and `preserve_order` resolve to
+                    // the same items, so resolve once per combination instead
+                    // of once per option.
+                    let mut resolved: HashMap<(bool, bool), (Vec<Enqueue>, Option<usize>)> =
+                        HashMap::new();
+                    let mut opts = Vec::with_capacity(items.len());
+                    for (label, options) in items {
+                        let key = (options.all, options.preserve_order);
+                        let enqueue = if let Some(enqueue) = resolved.get(&key) {
+                            enqueue.clone()
+                        } else {
+                            let (enqueue, hovered_idx) = self.enqueue_items(options.all);
+                            let enqueue = if options.preserve_order {
+                                self.resolve_enqueue(enqueue, ctx)?
+                            } else {
+                                enqueue
+                            };
+                            let enqueue = (enqueue, hovered_idx);
+                            resolved.insert(key, enqueue.clone());
+                            enqueue
+                        };
+                        opts.push((label.clone(), *options, enqueue));
+                    }
+
+                    modal!(ctx, create_add_modal(opts, ctx));
+                }
+                _ => {}
+            }
+        }
+        ctx.render()?;
+        Ok(())
+    }
+
     fn handle_insert_mode(&mut self, kind: InputResultEvent, ctx: &mut Ctx) -> Result<()> {
         let song_format = ctx.config.theme.browser_song_format.0.as_slice();
         let config = &ctx.config;
@@ -428,52 +496,28 @@ where
         };
         let config = &ctx.config;
 
+        if self.stack_mut().current_mut().navigate(action, config.scrolloff, config.wrap_navigation)
+        {
+            self.fetch_data_internal(ctx);
+            ctx.render()?;
+            return Ok(());
+        }
+
         match action.to_owned() {
-            CommonAction::Up => {
-                self.stack_mut().current_mut().prev(config.scrolloff, config.wrap_navigation);
-                self.fetch_data_internal(ctx);
-                ctx.render()?;
-            }
-            CommonAction::Down => {
-                self.stack_mut().current_mut().next(config.scrolloff, config.wrap_navigation);
-                self.fetch_data_internal(ctx);
-                ctx.render()?;
-            }
+            // navigation handled by Dir::navigate
+            CommonAction::Up
+            | CommonAction::Down
+            | CommonAction::UpHalf
+            | CommonAction::DownHalf
+            | CommonAction::PageUp
+            | CommonAction::PageDown
+            | CommonAction::Top
+            | CommonAction::Bottom => {}
             CommonAction::MoveUp => {
                 self.move_selected(MoveDirection::Up, ctx);
             }
             CommonAction::MoveDown => {
                 self.move_selected(MoveDirection::Down, ctx);
-            }
-            CommonAction::DownHalf => {
-                self.stack_mut().current_mut().next_half_viewport(ctx.config.scrolloff);
-                self.fetch_data_internal(ctx);
-                ctx.render()?;
-            }
-            CommonAction::UpHalf => {
-                self.stack_mut().current_mut().prev_half_viewport(ctx.config.scrolloff);
-                self.fetch_data_internal(ctx);
-                ctx.render()?;
-            }
-            CommonAction::PageUp => {
-                self.stack_mut().current_mut().prev_viewport(ctx.config.scrolloff);
-                self.fetch_data_internal(ctx);
-                ctx.render()?;
-            }
-            CommonAction::PageDown => {
-                self.stack_mut().current_mut().next_viewport(ctx.config.scrolloff);
-                self.fetch_data_internal(ctx);
-                ctx.render()?;
-            }
-            CommonAction::Bottom => {
-                self.stack_mut().current_mut().last();
-                self.fetch_data_internal(ctx);
-                ctx.render()?;
-            }
-            CommonAction::Top => {
-                self.stack_mut().current_mut().first();
-                self.fetch_data_internal(ctx);
-                ctx.render()?;
             }
             CommonAction::ScrollFocusedToTop => {
                 self.stack_mut().current_mut().scroll_focused_to_top(ctx.config.scrolloff);
@@ -533,7 +577,12 @@ where
                 self.fetch_data_internal(ctx);
                 ctx.render()?;
             }
-            CommonAction::ToggleVisual => todo!(),
+            CommonAction::ToggleVisual => {
+                if !self.stack_mut().visual_is_active() {
+                    self.stack_mut().enter_visual();
+                    ctx.input.visual_mode();
+                }
+            }
             CommonAction::CopyToClipboard { kind: CopyContentsKind::Content(content) } => {
                 let items = self.items(content.all);
                 let format = match &content.content {

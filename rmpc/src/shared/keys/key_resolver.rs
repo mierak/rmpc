@@ -91,10 +91,10 @@ impl KeyResolver {
             },
             InputMode::Visual => match self.traverse(&buf, root) {
                 TraverseResult::Exact(action) => {
-                    self.execute_action(action, ctx);
+                    self.send_visual_mode_action(action, ctx);
                 }
                 TraverseResult::Ambiguous(action) => {
-                    self.execute_action(action, ctx);
+                    self.send_visual_mode_action(action, ctx);
                 }
                 // Nothing to do here, just clear the buffer
                 TraverseResult::Mismatch => {}
@@ -143,7 +143,7 @@ impl KeyResolver {
             },
             InputMode::Visual => match self.traverse(&buf, &self.visual_root) {
                 TraverseResult::Exact(action) => {
-                    self.execute_action(action, ctx);
+                    self.send_visual_mode_action(action, ctx);
                     buf.clear();
                 }
                 TraverseResult::Ambiguous(_action) => {
@@ -186,6 +186,12 @@ impl KeyResolver {
             ctx.app_event_sender.send(AppEvent::InsertModeFlush((action.map(|a| a.into()), buf)))
         {
             log::error!(err:?; "Failed to send InsertModeFlush event");
+        }
+    }
+
+    fn send_visual_mode_action(&self, action: Arc<Vec<Actions>>, ctx: &Ctx) {
+        if let Err(err) = ctx.app_event_sender.send(AppEvent::VisualMode(action.into())) {
+            log::error!(err:?; "Failed to handle visual mode event");
         }
     }
 
