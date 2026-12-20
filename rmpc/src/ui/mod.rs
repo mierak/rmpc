@@ -857,6 +857,36 @@ impl<'ui> Ui<'ui> {
         Ok(())
     }
 
+    pub fn handle_visual_mode(
+        &mut self,
+        action: &mut ActionEvent,
+        ctx: &mut Ctx,
+    ) -> Result<KeyHandleResult> {
+        active_tab_call!(self, ctx, handle_visual_mode(action, ctx))?;
+        if let Some(action) = action.claim_global() {
+            match action {
+                GlobalAction::Quit => return Ok(KeyHandleResult::Quit),
+                GlobalAction::ShowHelp => {
+                    active_tab_call!(self, ctx, exit_visual(ctx))?;
+                    ctx.input.normal_mode();
+
+                    let modal = KeybindsModal::new(ctx);
+                    modal!(ctx, modal);
+                }
+                _ => {}
+            }
+        }
+        if let Some(action) = action.claim_common() {
+            match action {
+                CommonAction::JumpToCurrent { target_tab } => {
+                    self.jump_to_current(target_tab.clone(), ctx)?;
+                }
+                _ => {}
+            }
+        }
+        Ok(KeyHandleResult::None)
+    }
+
     pub fn handle_insert_mode(
         &mut self,
         action: Option<&mut ActionEvent>,

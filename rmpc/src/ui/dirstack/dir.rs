@@ -8,7 +8,10 @@ use ratatui::{text::Span, widgets::ListItem};
 
 use super::{DirStackItem, state::DirState};
 use crate::{
-    config::theme::properties::{Property, SongProperty},
+    config::{
+        keys::CommonAction,
+        theme::properties::{Property, SongProperty},
+    },
     ctx::Ctx,
     shared::macros::status_warn,
     ui::{FILTER_PREFIX, dirstack::ScrollingState, input::BufferId},
@@ -216,6 +219,20 @@ where
         self.state.invert_marked();
     }
 
+    pub fn enter_visual(&mut self) {
+        if let Some(sel) = self.state.get_selected() {
+            self.state.enter_visual(sel);
+        }
+    }
+
+    pub fn visual_is_active(&mut self) -> bool {
+        return self.state.visual_is_active();
+    }
+
+    pub fn exit_visual(&mut self) {
+        self.state.exit_visual();
+    }
+
     pub fn toggle_mark_selected(&mut self) -> bool {
         if let Some(sel) = self.state.get_selected() { self.state.toggle_mark(sel) } else { false }
     }
@@ -363,6 +380,39 @@ where
             .enumerate()
             .find(|(_, item)| item.matches(song_format, ctx, &filter))
             .inspect(|(idx, _)| self.state.select(Some(*idx), ctx.config.scrolloff));
+    }
+
+    pub fn navigate(&mut self, action: &CommonAction, scrolloff: usize, wrap: bool) -> bool {
+        if !matches!(
+            action,
+            CommonAction::Up
+                | CommonAction::Down
+                | CommonAction::UpHalf
+                | CommonAction::DownHalf
+                | CommonAction::PageUp
+                | CommonAction::PageDown
+                | CommonAction::Top
+                | CommonAction::Bottom
+        ) {
+            return false;
+        }
+
+        if self.is_empty() {
+            return true; // valid navigation action, but nothing to do
+        }
+
+        match action {
+            CommonAction::Up => self.prev(scrolloff, wrap),
+            CommonAction::Down => self.next(scrolloff, wrap),
+            CommonAction::UpHalf => self.prev_half_viewport(scrolloff),
+            CommonAction::DownHalf => self.next_half_viewport(scrolloff),
+            CommonAction::PageUp => self.prev_viewport(scrolloff),
+            CommonAction::PageDown => self.next_viewport(scrolloff),
+            CommonAction::Top => self.first(),
+            CommonAction::Bottom => self.last(),
+            _ => unreachable!(),
+        }
+        true
     }
 }
 
