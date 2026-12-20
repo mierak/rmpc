@@ -866,6 +866,14 @@ impl<'ui> Ui<'ui> {
         if let Some(GlobalAction::Quit) = action.claim_global() {
             return Ok(KeyHandleResult::Quit);
         }
+        if let Some(action) = action.claim_common() {
+            match action {
+                CommonAction::JumpToCurrent { target_tab } => {
+                    self.jump_to_current(target_tab.clone(), ctx)?;
+                }
+                _ => {}
+            }
+        }
         Ok(KeyHandleResult::None)
     }
 

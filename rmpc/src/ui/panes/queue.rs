@@ -810,6 +810,9 @@ impl Pane for QueuePane {
                         modal!(ctx, create_add_modal(opts, ctx));
                         self.queue.marked_mut().clear();
                     }
+                    CommonAction::JumpToCurrent { .. } => {
+                        event.abandon();
+                    }
                     _ => {}
                 }
             }
