@@ -618,8 +618,9 @@ impl SearchPane {
                         vec![Enqueue::File { path: item.file.clone() }]
                     });
                     if !items.is_empty() {
+                        let stop = ctx.config.stop_on_missing_song;
                         ctx.command(move |_, client| {
-                            client.enqueue_multiple(items, None, None, false)?;
+                            client.enqueue_multiple(items, None, None, false, stop)?;
                             Ok(())
                         });
                     }
@@ -928,15 +929,17 @@ impl SearchPane {
                     if !enqueue.is_empty() {
                         let enqueue_clone = enqueue.clone();
                         section.add_item("Add all to queue", move |ctx| {
+                            let stop = ctx.config.stop_on_missing_song;
                             ctx.command(move |_, client| {
-                                client.enqueue_multiple(enqueue_clone, None, None, false)?;
+                                client.enqueue_multiple(enqueue_clone, None, None, false, stop)?;
                                 Ok(())
                             });
                             Ok(())
                         });
                         section.add_item("Replace queue with all", move |ctx| {
+                            let stop = ctx.config.stop_on_missing_song;
                             ctx.command(move |_, client| {
-                                client.enqueue_multiple(enqueue, None, None, true)?;
+                                client.enqueue_multiple(enqueue, None, None, true, stop)?;
                                 Ok(())
                             });
                             Ok(())
@@ -1247,8 +1250,9 @@ impl Pane for SearchPane {
                     Phase::BrowseResults => {
                         let (_, items) = self.enqueue(false);
                         if !items.is_empty() {
+                            let stop = ctx.config.stop_on_missing_song;
                             ctx.command(move |_, client| {
-                                client.enqueue_multiple(items, None, None, false)?;
+                                client.enqueue_multiple(items, None, None, false, stop)?;
                                 Ok(())
                             });
                         }
@@ -1302,8 +1306,9 @@ impl Pane for SearchPane {
                 Phase::BrowseResults => {
                     let (_, items) = self.enqueue(false);
                     if !items.is_empty() {
+                        let stop = ctx.config.stop_on_missing_song;
                         ctx.command(move |_, client| {
-                            client.enqueue_multiple(items, None, None, false)?;
+                            client.enqueue_multiple(items, None, None, false, stop)?;
                             Ok(())
                         });
                     }
