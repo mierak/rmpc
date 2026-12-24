@@ -21,6 +21,7 @@
     rewind_to_start_sec: None,
     keep_state_on_song_change: true,
     reflect_changes_to_playlist: false,
+    stop_on_missing_song: false,
     select_current_song_on_change: false,
     on_exit: None,
     ignore_leading_the: false,
