@@ -23,6 +23,7 @@ use crate::{
         ext::error::ErrorExt as _,
         macros::{status_error, status_info, status_warn},
     },
+    ui::modals::menu::show_missing_items_modal,
 };
 
 const ENQUEUE_CHUNK_SIZE: usize = 1000;
@@ -50,21 +51,21 @@ pub trait MpdClientExt {
             }
         };
 
-        let stop_on_missing = ctx.config.stop_on_missing_song;
-        ctx.command(move |_, client| {
-            client.enqueue_multiple(items, autoplay_idx, position, replace, stop_on_missing)?;
+        ctx.command(move |tx, client| {
+            let missing = client.enqueue_multiple(items, autoplay_idx, position, replace)?;
+            show_missing_items_modal(tx, &missing);
             Ok(())
         });
     }
     fn play_position_safe(&mut self, queue_len: usize) -> Result<(), MpdError>;
+    /// Returns the items which do not exist in MPD, in their original order.
     fn enqueue_multiple(
         &mut self,
         items: Vec<Enqueue>,
         autoplay_idx: Option<usize>,
         position: Option<QueuePosition>,
         replace: bool,
-        stop_on_missing: bool,
-    ) -> Result<(), MpdError>;
+    ) -> Result<Vec<Enqueue>, MpdError>;
     fn delete_multiple(&mut self, items: Vec<MpdDelete>) -> Result<(), MpdError>;
     fn add_to_playlist_multiple(
         &mut self,
@@ -118,6 +119,18 @@ pub enum Enqueue {
     Find { filter: Vec<(Tag, FilterKind, String)> },
 }
 
+impl std::fmt::Display for Enqueue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Enqueue::File { path } | Enqueue::Directory { path } => f.write_str(path),
+            Enqueue::Playlist { name } => f.write_str(name),
+            Enqueue::Find { filter } => {
+                write!(f, "{}", filter.iter().map(|(_, _, value)| value).format(", "))
+            }
+        }
+    }
+}
+
 impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
     fn play_position_safe(&mut self, queue_len: usize) -> Result<(), MpdError> {
         match self.play_pos(queue_len) {
@@ -141,10 +154,9 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
         autoplay_idx: Option<usize>,
         position: Option<QueuePosition>,
         replace: bool,
-        stop_on_missing: bool,
-    ) -> Result<(), MpdError> {
+    ) -> Result<Vec<Enqueue>, MpdError> {
         if items.is_empty() {
-            return Ok(());
+            return Ok(Vec::new());
         }
         let should_reverse = match position {
             Some(QueuePosition::RelativeAdd(_)) => true,
@@ -163,7 +175,7 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
 
         let items_len = items.len();
         let mut i = 0;
-        let mut errors = 0;
+        let mut missing = Vec::new();
         while i < items_len {
             let chunk_end = (i + ENQUEUE_CHUNK_SIZE).min(items_len);
             self.send_start_cmd_list()?;
@@ -187,15 +199,16 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
             self.send_execute_cmd_list()?;
             match self.read_ok() {
                 Ok(()) => i = chunk_end,
-                Err(MpdError::Mpd(err)) if err.is_no_exist() && !stop_on_missing => {
+                Err(MpdError::Mpd(err)) if err.is_no_exist() => {
                     log::warn!(error:? = err; "Skipping item that could not be added to the queue");
-                    i += 1 + err.command_list_index;
-                    errors += 1;
+                    i += err.command_list_index;
+                    missing.push(items[i].clone());
+                    i += 1;
                 }
                 err => err?,
             }
         }
-        if errors == 0 {
+        if missing.is_empty() {
             if items_len == 1 {
                 status_info!("Added 1 item to the queue");
             } else {
@@ -207,8 +220,8 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
             } else {
                 status_info!(
                     "Added {} items to the queue, {} errors occurred",
-                    items_len.saturating_sub(errors),
-                    errors
+                    items_len.saturating_sub(missing.len()),
+                    missing.len()
                 );
             }
         }
@@ -217,7 +230,11 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
             self.play_position_safe(autoplay_idx)?;
         }
 
-        Ok(())
+        if should_reverse {
+            missing.reverse();
+        }
+
+        Ok(missing)
     }
 
     fn delete_multiple(&mut self, items: Vec<MpdDelete>) -> Result<(), MpdError> {
@@ -714,16 +731,16 @@ mod tests {
         use super::*;
         use crate::shared::mpd_client_ext::{Enqueue, MpdClientExt};
 
-        /// Enqueues `songs` on a fake MPD on which songs named "missing" do not
-        /// exist. Returns whether it succeeded and the songs added to the
-        /// queue.
-        fn enqueue(songs: &[&str], stop_on_missing: bool) -> (bool, Vec<String>) {
+        /// Enqueues `songs` on a fake MPD on which songs named "missing*" do
+        /// not exist. Returns the reported missing songs and the added songs in
+        /// the order in which they were sent.
+        fn enqueue(songs: &[&str], position: Option<QueuePosition>) -> (Vec<String>, Vec<String>) {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let addr = MpdAddress::IpAndPort(listener.local_addr().unwrap().to_string());
             let server = std::thread::spawn(move || {
                 let mut stream = listener.accept().unwrap().0;
                 stream.write_all(b"OK MPD 0.24.0\n").unwrap();
-                let mut queue = Vec::new();
+                let mut added = Vec::new();
                 let mut list = None;
                 for line in BufReader::new(stream.try_clone().unwrap()).lines() {
                     let line = line.unwrap();
@@ -731,45 +748,53 @@ mod tests {
                         list = Some(Vec::new());
                     } else if line == "command_list_end" {
                         let songs: Vec<String> = list.take().unwrap();
-                        let missing = songs.iter().position(|song| song.contains("missing"));
-                        queue.extend_from_slice(&songs[..missing.unwrap_or(songs.len())]);
+                        let missing = songs.iter().position(|song| song.starts_with("missing"));
+                        added.extend_from_slice(&songs[..missing.unwrap_or(songs.len())]);
                         match missing {
                             Some(idx) => writeln!(stream, "ACK [50@{idx}] {{add}} No such song"),
                             None => writeln!(stream, "OK"),
                         }
                         .unwrap();
                     } else if let Some(list) = &mut list {
-                        list.push(line.replace("add ", "").replace('"', ""));
+                        list.push(line.split('"').nth(1).unwrap().to_owned());
                     } else {
                         writeln!(stream, "OK").unwrap();
                     }
                 }
-                queue
+                added
             });
 
             let mut client = Client::init(addr, None, "", None, false, false).unwrap();
             let items =
                 songs.iter().map(|song| Enqueue::File { path: (*song).to_owned() }).collect();
-            let result = client.enqueue_multiple(items, None, None, true, stop_on_missing);
+            let missing = client.enqueue_multiple(items, None, position, false).unwrap();
             drop(client);
-            (result.is_ok(), server.join().unwrap())
+            (missing.iter().map(ToString::to_string).collect(), server.join().unwrap())
         }
 
         #[rstest]
-        #[case(&["a", "missing", "b", "missing", "c"], false, true, &["a", "b", "c"])]
-        #[case(&["a", "missing", "b", "missing", "c"], true, false, &["a"])]
-        #[case(&["missing", "a"], true, false, &[])]
-        #[case(&["a", "b"], true, true, &["a", "b"])]
-        fn missing_songs(
-            #[case] songs: &[&str],
-            #[case] stop_on_missing: bool,
-            #[case] succeeds: bool,
-            #[case] queue: &[&str],
+        #[case(None, &["a", "b", "c"])]
+        #[case(Some(QueuePosition::RelativeSub(0)), &["a", "b", "c"])]
+        #[case(Some(QueuePosition::RelativeAdd(0)), &["c", "b", "a"])]
+        #[case(Some(QueuePosition::Absolute(0)), &["c", "b", "a"])]
+        fn returns_missing_items_in_original_order(
+            #[case] position: Option<QueuePosition>,
+            #[case] expected_added: &[&str],
         ) {
-            let (succeeded, added) = enqueue(songs, stop_on_missing);
+            let songs = ["a", "missing1", "missing2", "b", "c", "missing3"];
 
-            assert_eq!(succeeded, succeeds);
-            assert_eq!(added, queue);
+            let (missing, added) = enqueue(&songs, position);
+
+            assert_eq!(missing, ["missing1", "missing2", "missing3"]);
+            assert_eq!(added, expected_added);
+        }
+
+        #[test]
+        fn returns_nothing_when_all_items_exist() {
+            let (missing, added) = enqueue(&["a", "b"], None);
+
+            assert_eq!(missing, Vec::<String>::new());
+            assert_eq!(added, ["a", "b"]);
         }
 
         #[fixture]

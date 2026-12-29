@@ -6,10 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- `stop_on_missing_song` config option to stop adding songs to the queue at the first missing song
-  instead of skipping it
-
 ### Changed
+
+- Songs which could not be found when adding to the queue are now listed in a modal
 
 ### Fixed
 

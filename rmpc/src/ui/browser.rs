@@ -47,6 +47,7 @@ use crate::{
                 create_save_modal,
                 delete_from_playlist_or_show_confirmation,
                 modal::MenuModal,
+                show_missing_items_modal,
             },
             select_modal::SelectModal,
         },
@@ -353,9 +354,9 @@ where
                         let (items, _) = self.enqueue(std::iter::once(item));
                         let items = self.resolve_enqueue(items, ctx)?;
                         if !items.is_empty() {
-                            let stop = ctx.config.stop_on_missing_song;
-                            ctx.command(move |_, client| {
-                                client.enqueue_multiple(items, None, None, false, stop)?;
+                            ctx.command(move |tx, client| {
+                                let missing = client.enqueue_multiple(items, None, None, false)?;
+                                show_missing_items_modal(tx, &missing);
                                 Ok(())
                             });
                         }
@@ -864,18 +865,20 @@ where
                 if !current_items.is_empty() {
                     let cloned_items = current_items.clone();
                     section.add_item("Add to queue", move |ctx| {
-                        let stop = ctx.config.stop_on_missing_song;
-                        ctx.command(move |_, client| {
-                            client.enqueue_multiple(cloned_items, None, None, false, stop)?;
+                        ctx.command(move |tx, client| {
+                            let missing =
+                                client.enqueue_multiple(cloned_items, None, None, false)?;
+                            show_missing_items_modal(tx, &missing);
                             Ok(())
                         });
                         Ok(())
                     });
                     let cloned_items = current_items.clone();
                     section.add_item("Replace queue", move |ctx| {
-                        let stop = ctx.config.stop_on_missing_song;
-                        ctx.command(move |_, client| {
-                            client.enqueue_multiple(cloned_items, None, None, true, stop)?;
+                        ctx.command(move |tx, client| {
+                            let missing =
+                                client.enqueue_multiple(cloned_items, None, None, true)?;
+                            show_missing_items_modal(tx, &missing);
                             Ok(())
                         });
                         Ok(())

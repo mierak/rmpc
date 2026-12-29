@@ -1,6 +1,7 @@
 use std::{borrow::Cow, collections::HashSet};
 
 use anyhow::Result;
+use crossbeam::channel::Sender;
 use input_section::InputSection;
 use itertools::Itertools;
 use list_section::ListSection;
@@ -27,6 +28,7 @@ use crate::{
     shared::{
         clipboard::Clipboard,
         cmp::StringCompare,
+        events::AppEvent,
         macros::{modal, status_error, status_info, status_warn},
         mpd_client_ext::{Enqueue, MpdClientExt as _},
     },
@@ -539,6 +541,29 @@ fn create_duplicate_songs_modal<'a>(
         .build()
 }
 
+pub fn show_missing_items_modal(tx: &Sender<AppEvent>, missing: &[Enqueue]) {
+    if missing.is_empty() {
+        return;
+    }
+
+    let max = 5;
+    let mut message =
+        vec!["These items were not found and were not added to the queue:".into(), "\n".into()];
+    message.extend(missing.iter().take(max).map(|item| format!("  - {item}")));
+
+    match missing.len().saturating_sub(max) {
+        0 => {}
+        1 => message.push("  ... and 1 other".into()),
+        count => message.push(format!("  ... and {count} others")),
+    }
+
+    if let Err(err) =
+        tx.send(AppEvent::InfoModal { message, title: None, size: None, replacement_id: None })
+    {
+        log::error!(error:? = err; "Failed to send info modal request");
+    }
+}
+
 pub fn create_delete_modal<'a>(
     song_paths: HashSet<String>,
     confirmation: bool,
@@ -688,4 +713,31 @@ where
         })
         .list_section(ctx, |section| Some(section.item("Cancel", |_ctx| Ok(()))))
         .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case(0, None)]
+    #[case(1, Some(vec!["  - 1"]))]
+    #[case(5, Some(vec!["  - 1", "  - 2", "  - 3", "  - 4", "  - 5"]))]
+    #[case(6, Some(vec!["  - 1", "  - 2", "  - 3", "  - 4", "  - 5", "  ... and 1 other"]))]
+    #[case(8, Some(vec!["  - 1", "  - 2", "  - 3", "  - 4", "  - 5", "  ... and 3 others"]))]
+    fn missing_items_modal(#[case] count: usize, #[case] expected: Option<Vec<&str>>) {
+        let (tx, rx) = crossbeam::channel::unbounded();
+        let missing =
+            (1..=count).map(|i| Enqueue::File { path: i.to_string() }).collect::<Vec<_>>();
+
+        show_missing_items_modal(&tx, &missing);
+
+        let shown = rx.try_recv().ok().map(|event| match event {
+            AppEvent::InfoModal { message, .. } => message[2..].to_vec(),
+            event => panic!("unexpected event: {event:?}"),
+        });
+        assert_eq!(shown, expected.map(|v| v.into_iter().map(String::from).collect()));
+    }
 }
