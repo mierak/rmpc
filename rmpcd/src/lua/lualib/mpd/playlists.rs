@@ -81,10 +81,26 @@ pub fn init(lua: &Lua, mpd: &Table, client: &Arc<AsyncClient>) -> Result<()> {
         }
     })?;
 
+    let c = Arc::clone(client);
+    let rename_playlist =
+        lua.create_async_function(move |lua, (name, new_name): (String, String)| {
+            let client = Arc::clone(&c);
+            async move {
+                match client.run(move |c| c.rename_playlist(&name, &new_name)).await {
+                    Ok(()) => true.into_lua_multi(&lua),
+                    Err(err) => {
+                        tracing::error!(err = ?err, "Failed to rename playlist");
+                        (false, err.to_string()).into_lua_multi(&lua)
+                    }
+                }
+            }
+        })?;
+
     mpd.raw_set("list_playlists", list_playlists)?;
     mpd.raw_set("list_playlist", list_playlist)?;
     mpd.raw_set("save_queue_as_playlist", save_queue_as_playlist)?;
     mpd.raw_set("delete_playlist", delete_playlist)?;
+    mpd.raw_set("rename_playlist", rename_playlist)?;
 
     Ok(())
 }
