@@ -54,6 +54,13 @@ function mpd.save_queue_as_playlist(name, mode) end
 ---@return string|nil # Error message if any
 function mpd.delete_playlist(name) end
 
+---Rename a stored playlist
+---@param name string Stored playlist name
+---@param new_name string New playlist name
+---@return boolean # Whether the call was successful
+---@return string|nil # Error message if any
+function mpd.rename_playlist(name, new_name) end
+
 ---Set a song sticker
 ---@param uri string Song URI
 ---@param name string Sticker name
