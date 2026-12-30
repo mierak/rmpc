@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 
 use crate::{
     AppEvent,

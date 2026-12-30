@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crossbeam::channel::{Receiver, Sender, unbounded};
+use crossbeam_channel::{Receiver, Sender, unbounded};
 use ratatui::{Terminal, backend::TestBackend};
 use rmpc_mpd::commands::Status;
 use rmpc_shared::version::Version;

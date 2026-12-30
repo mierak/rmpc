@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use crossterm::event::Event;
 
 use crate::shared::{events::AppEvent, mouse_event::MouseEventTracker};

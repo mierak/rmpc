@@ -1,7 +1,7 @@
 use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, str::FromStr};
 
 use anyhow::{Result, bail};
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use rmpc_mpd::queue_position::QueuePosition;
 
 use crate::shared::{
