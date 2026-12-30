@@ -353,8 +353,8 @@ where
                         let (items, _) = self.enqueue(std::iter::once(item));
                         let items = self.resolve_enqueue(items, ctx)?;
                         if !items.is_empty() {
-                            ctx.command(move |_, client| {
-                                client.enqueue_multiple(items, None, None, false)?;
+                            ctx.command(move |tx, client| {
+                                client.enqueue_multiple(tx, items, None, None, false)?;
                                 Ok(())
                             });
                         }
@@ -863,16 +863,16 @@ where
                 if !current_items.is_empty() {
                     let cloned_items = current_items.clone();
                     section.add_item("Add to queue", move |ctx| {
-                        ctx.command(move |_, client| {
-                            client.enqueue_multiple(cloned_items, None, None, false)?;
+                        ctx.command(move |tx, client| {
+                            client.enqueue_multiple(tx, cloned_items, None, None, false)?;
                             Ok(())
                         });
                         Ok(())
                     });
                     let cloned_items = current_items.clone();
                     section.add_item("Replace queue", move |ctx| {
-                        ctx.command(move |_, client| {
-                            client.enqueue_multiple(cloned_items, None, None, true)?;
+                        ctx.command(move |tx, client| {
+                            client.enqueue_multiple(tx, cloned_items, None, None, true)?;
                             Ok(())
                         });
                         Ok(())

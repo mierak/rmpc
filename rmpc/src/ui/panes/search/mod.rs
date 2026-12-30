@@ -618,8 +618,8 @@ impl SearchPane {
                         vec![Enqueue::File { path: item.file.clone() }]
                     });
                     if !items.is_empty() {
-                        ctx.command(move |_, client| {
-                            client.enqueue_multiple(items, None, None, false)?;
+                        ctx.command(move |tx, client| {
+                            client.enqueue_multiple(tx, items, None, None, false)?;
                             Ok(())
                         });
                     }
@@ -928,15 +928,15 @@ impl SearchPane {
                     if !enqueue.is_empty() {
                         let enqueue_clone = enqueue.clone();
                         section.add_item("Add all to queue", move |ctx| {
-                            ctx.command(move |_, client| {
-                                client.enqueue_multiple(enqueue_clone, None, None, false)?;
+                            ctx.command(move |tx, client| {
+                                client.enqueue_multiple(tx, enqueue_clone, None, None, false)?;
                                 Ok(())
                             });
                             Ok(())
                         });
                         section.add_item("Replace queue with all", move |ctx| {
-                            ctx.command(move |_, client| {
-                                client.enqueue_multiple(enqueue, None, None, true)?;
+                            ctx.command(move |tx, client| {
+                                client.enqueue_multiple(tx, enqueue, None, None, true)?;
                                 Ok(())
                             });
                             Ok(())
@@ -1247,8 +1247,8 @@ impl Pane for SearchPane {
                     Phase::BrowseResults => {
                         let (_, items) = self.enqueue(false);
                         if !items.is_empty() {
-                            ctx.command(move |_, client| {
-                                client.enqueue_multiple(items, None, None, false)?;
+                            ctx.command(move |tx, client| {
+                                client.enqueue_multiple(tx, items, None, None, false)?;
                                 Ok(())
                             });
                         }
@@ -1302,8 +1302,8 @@ impl Pane for SearchPane {
                 Phase::BrowseResults => {
                     let (_, items) = self.enqueue(false);
                     if !items.is_empty() {
-                        ctx.command(move |_, client| {
-                            client.enqueue_multiple(items, None, None, false)?;
+                        ctx.command(move |tx, client| {
+                            client.enqueue_multiple(tx, items, None, None, false)?;
                             Ok(())
                         });
                     }

@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Songs which could not be found when adding to the queue are now listed in a modal
+
 ### Fixed
 
 ## [0.12.0] - 2026-12-06
