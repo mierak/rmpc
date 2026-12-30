@@ -224,9 +224,9 @@ fn print_list_result(out: &mut impl Write, result: &[ListResult]) -> std::io::Re
         }
 
         writeln!(out, "plugin {}", plugin.name)?;
-        writeln!(out, "    name:    {}", plugin.manifest.as_ref().map_or_else(|| "-", |m| &m.name))?;
+        writeln!(out, "    name:    {}", plugin.manifest.as_ref().map_or("-", |m| &m.name))?;
         writeln!(out, "    url:     {}", plugin.url)?;
-        writeln!(out, "    author:  {}", plugin.manifest.as_ref().map_or_else(|| "-", |m| &m.author))?;
+        writeln!(out, "    author:  {}", plugin.manifest.as_ref().map_or("-", |m| &m.author))?;
         writeln!(out, "    status:  {}", plugin.status().as_ref())?;
         writeln!(out, "    path:    {}", plugin.target_dir.display())?;
     }
