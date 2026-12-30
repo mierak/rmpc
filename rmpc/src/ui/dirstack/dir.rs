@@ -142,11 +142,7 @@ where
             .skip(start)
             .take(end.saturating_sub(start))
             .map(|(i, item)| {
-                let matches = if self.filter_active {
-                    item.matches(song_format, ctx, &filter)
-                } else {
-                    false
-                };
+                let matches = self.filter_active && item.matches(song_format, ctx, &filter);
                 let is_current = current_item_idx.is_some_and(|idx| i == idx);
                 if matches {
                     already_matched = already_matched.saturating_add(1);

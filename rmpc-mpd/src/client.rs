@@ -13,7 +13,6 @@ use std::{
 use anyhow::Result;
 use itertools::Itertools;
 use log::debug;
-use rand::seq::SliceRandom;
 use rmpc_shared::version::Version;
 use socket2::{Socket, TcpKeepalive};
 
@@ -633,7 +632,7 @@ impl MpdClient for Client<'_> {
                 result.len()
             )));
         }
-        result.shuffle(&mut rand::rng());
+        fastrand::shuffle(&mut result);
 
         self.send_start_cmd_list()?;
         for i in 0..count {
@@ -653,7 +652,7 @@ impl MpdClient for Client<'_> {
             )));
         }
 
-        tag_values.shuffle(&mut rand::rng());
+        fastrand::shuffle(&mut tag_values);
 
         self.send_start_cmd_list()?;
         for i in 0..count {

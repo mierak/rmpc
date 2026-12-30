@@ -5,7 +5,7 @@ use std::{
 };
 
 use anyhow::Context;
-use crossbeam::channel::Sender;
+use crossbeam_channel::Sender;
 use itertools::Itertools;
 use rmpc_mpd::{
     commands::{IdleEvent, Song, State, Status, outputs::Outputs, stickers::Stickers},
@@ -753,7 +753,7 @@ mod tests {
             net::TcpListener,
         };
 
-        use crossbeam::channel::Receiver;
+        use crossbeam_channel::Receiver;
         use rmpc_mpd::{address::MpdAddress, client::Client, queue_position::QueuePosition};
 
         use super::*;
@@ -808,7 +808,7 @@ mod tests {
             let mut client = Client::init(addr, None, "", None, false, false).unwrap();
             let items =
                 songs.iter().map(|song| Enqueue::File { path: (*song).to_owned() }).collect();
-            let (tx, rx) = crossbeam::channel::unbounded();
+            let (tx, rx) = crossbeam_channel::unbounded();
             client.enqueue_multiple(&tx, items, None, position, false).unwrap();
             drop(client);
             (shown_items(&rx), server.join().unwrap())
@@ -846,7 +846,7 @@ mod tests {
         #[case(6, Some(vec!["  - 1", "  - 2", "  - 3", "  - 4", "  - 5", "  ... and 1 other"]))]
         #[case(8, Some(vec!["  - 1", "  - 2", "  - 3", "  - 4", "  - 5", "  ... and 3 others"]))]
         fn missing_items_modal(#[case] count: usize, #[case] expected: Option<Vec<&str>>) {
-            let (tx, rx) = crossbeam::channel::unbounded();
+            let (tx, rx) = crossbeam_channel::unbounded();
             let missing =
                 (1..=count).map(|i| Enqueue::File { path: i.to_string() }).collect::<Vec<_>>();
 

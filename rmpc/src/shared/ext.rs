@@ -329,7 +329,7 @@ pub mod duration {
 
 #[allow(unused)]
 pub mod mpsc {
-    use crossbeam::channel::{Receiver, RecvError, TryRecvError};
+    use crossbeam_channel::{Receiver, RecvError, TryRecvError};
 
     pub trait RecvLast<T> {
         fn recv_last(&self) -> Result<T, RecvError>;
