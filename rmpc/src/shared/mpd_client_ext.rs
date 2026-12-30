@@ -5,6 +5,7 @@ use std::{
 };
 
 use anyhow::Context;
+use crossbeam::channel::Sender;
 use itertools::Itertools;
 use rmpc_mpd::{
     commands::{IdleEvent, Song, State, Status, outputs::Outputs, stickers::Stickers},
@@ -20,10 +21,10 @@ use crate::{
     config::keys::actions::{AddOpts, AutoplayKind, Position},
     ctx::Ctx,
     shared::{
+        events::AppEvent,
         ext::error::ErrorExt as _,
         macros::{status_error, status_info, status_warn},
     },
-    ui::modals::menu::show_missing_items_modal,
 };
 
 const ENQUEUE_CHUNK_SIZE: usize = 1000;
@@ -52,20 +53,21 @@ pub trait MpdClientExt {
         };
 
         ctx.command(move |tx, client| {
-            let missing = client.enqueue_multiple(items, autoplay_idx, position, replace)?;
-            show_missing_items_modal(tx, &missing);
+            client.enqueue_multiple(tx, items, autoplay_idx, position, replace)?;
             Ok(())
         });
     }
     fn play_position_safe(&mut self, queue_len: usize) -> Result<(), MpdError>;
-    /// Returns the items which do not exist in MPD, in their original order.
+    /// Items which do not exist in MPD are skipped and listed in a modal, in
+    /// their original order.
     fn enqueue_multiple(
         &mut self,
+        tx: &Sender<AppEvent>,
         items: Vec<Enqueue>,
         autoplay_idx: Option<usize>,
         position: Option<QueuePosition>,
         replace: bool,
-    ) -> Result<Vec<Enqueue>, MpdError>;
+    ) -> Result<(), MpdError>;
     fn delete_multiple(&mut self, items: Vec<MpdDelete>) -> Result<(), MpdError>;
     fn add_to_playlist_multiple(
         &mut self,
@@ -131,6 +133,29 @@ impl std::fmt::Display for Enqueue {
     }
 }
 
+fn show_missing_items_modal(tx: &Sender<AppEvent>, missing: &[Enqueue]) {
+    if missing.is_empty() {
+        return;
+    }
+
+    let max = 5;
+    let mut message =
+        vec!["These items were not found and were not added to the queue:".into(), "\n".into()];
+    message.extend(missing.iter().take(max).map(|item| format!("  - {item}")));
+
+    match missing.len().saturating_sub(max) {
+        0 => {}
+        1 => message.push("  ... and 1 other".into()),
+        count => message.push(format!("  ... and {count} others")),
+    }
+
+    if let Err(err) =
+        tx.send(AppEvent::InfoModal { message, title: None, size: None, replacement_id: None })
+    {
+        log::error!(error:? = err; "Failed to send info modal request");
+    }
+}
+
 impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
     fn play_position_safe(&mut self, queue_len: usize) -> Result<(), MpdError> {
         match self.play_pos(queue_len) {
@@ -150,13 +175,14 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
 
     fn enqueue_multiple(
         &mut self,
+        tx: &Sender<AppEvent>,
         mut items: Vec<Enqueue>,
         autoplay_idx: Option<usize>,
         position: Option<QueuePosition>,
         replace: bool,
-    ) -> Result<Vec<Enqueue>, MpdError> {
+    ) -> Result<(), MpdError> {
         if items.is_empty() {
-            return Ok(Vec::new());
+            return Ok(());
         }
         let should_reverse = match position {
             Some(QueuePosition::RelativeAdd(_)) => true,
@@ -233,8 +259,9 @@ impl<T: MpdClient + MpdCommand + ProtoClient> MpdClientExt for T {
         if should_reverse {
             missing.reverse();
         }
+        show_missing_items_modal(tx, &missing);
 
-        Ok(missing)
+        Ok(())
     }
 
     fn delete_multiple(&mut self, items: Vec<MpdDelete>) -> Result<(), MpdError> {
@@ -726,15 +753,29 @@ mod tests {
             net::TcpListener,
         };
 
+        use crossbeam::channel::Receiver;
         use rmpc_mpd::{address::MpdAddress, client::Client, queue_position::QueuePosition};
 
         use super::*;
-        use crate::shared::mpd_client_ext::{Enqueue, MpdClientExt};
+        use crate::shared::{
+            events::AppEvent,
+            mpd_client_ext::{Enqueue, MpdClientExt, show_missing_items_modal},
+        };
+
+        fn shown_items(rx: &Receiver<AppEvent>) -> Option<Vec<String>> {
+            rx.try_recv().ok().map(|event| match event {
+                AppEvent::InfoModal { message, .. } => message[2..].to_vec(),
+                event => panic!("unexpected event: {event:?}"),
+            })
+        }
 
         /// Enqueues `songs` on a fake MPD on which songs named "missing*" do
-        /// not exist. Returns the reported missing songs and the added songs in
-        /// the order in which they were sent.
-        fn enqueue(songs: &[&str], position: Option<QueuePosition>) -> (Vec<String>, Vec<String>) {
+        /// not exist. Returns the lines of the missing songs in the modal and
+        /// the added songs in the order in which they were sent.
+        fn enqueue(
+            songs: &[&str],
+            position: Option<QueuePosition>,
+        ) -> (Option<Vec<String>>, Vec<String>) {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let addr = MpdAddress::IpAndPort(listener.local_addr().unwrap().to_string());
             let server = std::thread::spawn(move || {
@@ -767,9 +808,10 @@ mod tests {
             let mut client = Client::init(addr, None, "", None, false, false).unwrap();
             let items =
                 songs.iter().map(|song| Enqueue::File { path: (*song).to_owned() }).collect();
-            let missing = client.enqueue_multiple(items, None, position, false).unwrap();
+            let (tx, rx) = crossbeam::channel::unbounded();
+            client.enqueue_multiple(&tx, items, None, position, false).unwrap();
             drop(client);
-            (missing.iter().map(ToString::to_string).collect(), server.join().unwrap())
+            (shown_items(&rx), server.join().unwrap())
         }
 
         #[rstest]
@@ -777,7 +819,7 @@ mod tests {
         #[case(Some(QueuePosition::RelativeSub(0)), &["a", "b", "c"])]
         #[case(Some(QueuePosition::RelativeAdd(0)), &["c", "b", "a"])]
         #[case(Some(QueuePosition::Absolute(0)), &["c", "b", "a"])]
-        fn returns_missing_items_in_original_order(
+        fn shows_missing_items_in_original_order(
             #[case] position: Option<QueuePosition>,
             #[case] expected_added: &[&str],
         ) {
@@ -785,16 +827,35 @@ mod tests {
 
             let (missing, added) = enqueue(&songs, position);
 
-            assert_eq!(missing, ["missing1", "missing2", "missing3"]);
+            assert_eq!(missing.unwrap(), ["  - missing1", "  - missing2", "  - missing3"]);
             assert_eq!(added, expected_added);
         }
 
         #[test]
-        fn returns_nothing_when_all_items_exist() {
+        fn shows_nothing_when_all_items_exist() {
             let (missing, added) = enqueue(&["a", "b"], None);
 
-            assert_eq!(missing, Vec::<String>::new());
+            assert_eq!(missing, None);
             assert_eq!(added, ["a", "b"]);
+        }
+
+        #[rstest]
+        #[case(0, None)]
+        #[case(1, Some(vec!["  - 1"]))]
+        #[case(5, Some(vec!["  - 1", "  - 2", "  - 3", "  - 4", "  - 5"]))]
+        #[case(6, Some(vec!["  - 1", "  - 2", "  - 3", "  - 4", "  - 5", "  ... and 1 other"]))]
+        #[case(8, Some(vec!["  - 1", "  - 2", "  - 3", "  - 4", "  - 5", "  ... and 3 others"]))]
+        fn missing_items_modal(#[case] count: usize, #[case] expected: Option<Vec<&str>>) {
+            let (tx, rx) = crossbeam::channel::unbounded();
+            let missing =
+                (1..=count).map(|i| Enqueue::File { path: i.to_string() }).collect::<Vec<_>>();
+
+            show_missing_items_modal(&tx, &missing);
+
+            assert_eq!(
+                shown_items(&rx),
+                expected.map(|v| v.into_iter().map(String::from).collect())
+            );
         }
 
         #[fixture]

@@ -62,7 +62,6 @@ use crate::{
                 create_save_modal,
                 delete_from_playlist_or_show_confirmation,
                 modal::MenuModal,
-                show_missing_items_modal,
             },
             select_modal::SelectModal,
         },
@@ -620,8 +619,7 @@ impl SearchPane {
                     });
                     if !items.is_empty() {
                         ctx.command(move |tx, client| {
-                            let missing = client.enqueue_multiple(items, None, None, false)?;
-                            show_missing_items_modal(tx, &missing);
+                            client.enqueue_multiple(tx, items, None, None, false)?;
                             Ok(())
                         });
                     }
@@ -931,17 +929,14 @@ impl SearchPane {
                         let enqueue_clone = enqueue.clone();
                         section.add_item("Add all to queue", move |ctx| {
                             ctx.command(move |tx, client| {
-                                let missing =
-                                    client.enqueue_multiple(enqueue_clone, None, None, false)?;
-                                show_missing_items_modal(tx, &missing);
+                                client.enqueue_multiple(tx, enqueue_clone, None, None, false)?;
                                 Ok(())
                             });
                             Ok(())
                         });
                         section.add_item("Replace queue with all", move |ctx| {
                             ctx.command(move |tx, client| {
-                                let missing = client.enqueue_multiple(enqueue, None, None, true)?;
-                                show_missing_items_modal(tx, &missing);
+                                client.enqueue_multiple(tx, enqueue, None, None, true)?;
                                 Ok(())
                             });
                             Ok(())
@@ -1253,8 +1248,7 @@ impl Pane for SearchPane {
                         let (_, items) = self.enqueue(false);
                         if !items.is_empty() {
                             ctx.command(move |tx, client| {
-                                let missing = client.enqueue_multiple(items, None, None, false)?;
-                                show_missing_items_modal(tx, &missing);
+                                client.enqueue_multiple(tx, items, None, None, false)?;
                                 Ok(())
                             });
                         }
@@ -1309,8 +1303,7 @@ impl Pane for SearchPane {
                     let (_, items) = self.enqueue(false);
                     if !items.is_empty() {
                         ctx.command(move |tx, client| {
-                            let missing = client.enqueue_multiple(items, None, None, false)?;
-                            show_missing_items_modal(tx, &missing);
+                            client.enqueue_multiple(tx, items, None, None, false)?;
                             Ok(())
                         });
                     }

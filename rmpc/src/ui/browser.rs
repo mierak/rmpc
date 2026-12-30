@@ -47,7 +47,6 @@ use crate::{
                 create_save_modal,
                 delete_from_playlist_or_show_confirmation,
                 modal::MenuModal,
-                show_missing_items_modal,
             },
             select_modal::SelectModal,
         },
@@ -355,8 +354,7 @@ where
                         let items = self.resolve_enqueue(items, ctx)?;
                         if !items.is_empty() {
                             ctx.command(move |tx, client| {
-                                let missing = client.enqueue_multiple(items, None, None, false)?;
-                                show_missing_items_modal(tx, &missing);
+                                client.enqueue_multiple(tx, items, None, None, false)?;
                                 Ok(())
                             });
                         }
@@ -866,9 +864,7 @@ where
                     let cloned_items = current_items.clone();
                     section.add_item("Add to queue", move |ctx| {
                         ctx.command(move |tx, client| {
-                            let missing =
-                                client.enqueue_multiple(cloned_items, None, None, false)?;
-                            show_missing_items_modal(tx, &missing);
+                            client.enqueue_multiple(tx, cloned_items, None, None, false)?;
                             Ok(())
                         });
                         Ok(())
@@ -876,9 +872,7 @@ where
                     let cloned_items = current_items.clone();
                     section.add_item("Replace queue", move |ctx| {
                         ctx.command(move |tx, client| {
-                            let missing =
-                                client.enqueue_multiple(cloned_items, None, None, true)?;
-                            show_missing_items_modal(tx, &missing);
+                            client.enqueue_multiple(tx, cloned_items, None, None, true)?;
                             Ok(())
                         });
                         Ok(())
