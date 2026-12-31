@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 
 use super::{DirStackItem, dir::Dir, state::DirState};
-use crate::ui::dirstack::{ScrollingState, path::Path};
+use crate::{
+    config::keys::CommonAction,
+    ui::dirstack::{ScrollingState, path::Path},
+};
 
 #[derive(Debug)]
 pub struct DirStack<T, S>
@@ -191,6 +194,22 @@ where
         }
         indices.push(self.get(&level)?.items.iter().position(|it| it.as_path() == item)?);
         Some(indices)
+    }
+
+    pub fn navigate(&mut self, action: &CommonAction, scrolloff: usize, wrap: bool) -> bool {
+        self.current_mut().navigate(action, scrolloff, wrap)
+    }
+
+    pub fn visual_is_active(&mut self) -> bool {
+        return self.current_mut().visual_is_active();
+    }
+
+    pub fn enter_visual(&mut self) {
+        self.current_mut().enter_visual();
+    }
+
+    pub fn exit_visual(&mut self) {
+        self.current_mut().exit_visual();
     }
 }
 

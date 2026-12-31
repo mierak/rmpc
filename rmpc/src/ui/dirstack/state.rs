@@ -12,6 +12,8 @@ pub struct DirState<T: ScrollingState> {
     content_len: Option<usize>,
     viewport_len: Option<usize>,
     pending_scrolloff: Option<usize>,
+    visual_anchor: Option<usize>,
+    marked_before_visual: BTreeSet<usize>,
 }
 
 #[allow(dead_code)]
@@ -333,6 +335,17 @@ impl<T: ScrollingState> DirState<T> {
         self.apply_scrolloff(scrolloff);
 
         self.scrollbar_state = self.scrollbar_state.position(self.offset());
+        self.apply_visual_selection();
+    }
+
+    fn apply_visual_selection(&mut self) {
+        if let Some(anchor) = self.visual_anchor
+            && let Some(selected) = self.get_selected()
+        {
+            self.unmark_all();
+            self.marked.extend(anchor.min(selected)..=anchor.max(selected));
+            self.marked.extend(&self.marked_before_visual);
+        }
     }
 
     fn apply_scrolloff(&mut self, scrolloff: usize) {
@@ -410,6 +423,20 @@ impl<T: ScrollingState> DirState<T> {
 
     pub fn toggle_mark(&mut self, idx: usize) -> bool {
         if self.marked.contains(&idx) { self.marked.remove(&idx) } else { self.marked.insert(idx) }
+    }
+
+    pub fn enter_visual(&mut self, idx: usize) {
+        self.visual_anchor = Some(idx);
+        self.marked_before_visual = self.marked.clone();
+        self.apply_visual_selection();
+    }
+
+    pub fn visual_is_active(&mut self) -> bool {
+        return self.visual_anchor.is_some();
+    }
+
+    pub fn exit_visual(&mut self) {
+        self.visual_anchor = None;
     }
 
     pub fn invert_marked(&mut self) {
